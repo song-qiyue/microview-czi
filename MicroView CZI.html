@@ -1,0 +1,3430 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MicroView CZI — 轻量级 CZI 荧光显微图像浏览器</title>
+  <style>
+    :root {
+      --bg-0: #0b0e13;
+      --bg-1: #131820;
+      --bg-2: #1b222d;
+      --bg-3: #242d3c;
+      --border: #2c3748;
+      --border-light: #3b495e;
+      --text-0: #eef2f7;
+      --text-1: #b4c0d0;
+      --text-2: #7b8a9f;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --accent-soft: rgba(59, 130, 246, 0.18);
+      --danger: #ef4444;
+      --success: #10b981;
+      --warn: #f59e0b;
+      --radius: 8px;
+      --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      --sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: var(--bg-0);
+      color: var(--text-0);
+      font-family: var(--sans);
+      font-size: 13px;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Layout */
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Top Toolbar */
+    .topbar {
+      height: 48px;
+      background: var(--bg-1);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      gap: 10px;
+      flex-shrink: 0;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.3px;
+      color: var(--text-0);
+      margin-right: 6px;
+      white-space: nowrap;
+    }
+    .brand-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: conic-gradient(#00aaff, #00ff88, #ff3366, #00aaff);
+      box-shadow: 0 0 8px rgba(0, 210, 255, 0.6);
+    }
+    .divider-v {
+      width: 1px; height: 22px;
+      background: var(--border);
+      flex-shrink: 0;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-2);
+      color: var(--text-0);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) {
+      background: var(--bg-3);
+      border-color: var(--border-light);
+    }
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+    .btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #93c5fd;
+    }
+    .btn-sm {
+      padding: 3px 7px;
+      font-size: 11px;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: var(--bg-0);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn {
+      padding: 4px 9px;
+      border-radius: 4px;
+      border: none;
+      background: transparent;
+      color: var(--text-1);
+      font-size: 12px;
+      cursor: pointer;
+      transition: 0.12s;
+      white-space: nowrap;
+    }
+    .seg-btn:hover { color: var(--text-0); }
+    .seg-btn.active {
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .file-badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-1);
+      background: var(--bg-0);
+      border: 1px solid var(--border);
+      padding: 4px 8px;
+      border-radius: 5px;
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .spacer { flex: 1; }
+
+    /* Main Content */
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+    }
+
+    /* Viewport Area */
+    .viewport-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: #06080b;
+      position: relative;
+    }
+
+    /* Dimension Bar (Z / T / Scene) */
+    .dim-bar {
+      display: none;
+      align-items: center;
+      gap: 14px;
+      padding: 6px 12px;
+      background: var(--bg-1);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .dim-bar.visible { display: flex; }
+    .dim-control {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-1);
+    }
+    .dim-control input[type="range"] {
+      width: 130px;
+      accent-color: var(--accent);
+    }
+    .dim-val {
+      font-family: var(--mono);
+      color: var(--text-0);
+      min-width: 48px;
+      text-align: center;
+    }
+
+    /* Multi-Panel Canvas Grid */
+    .canvas-stage {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      padding: 8px;
+      display: grid;
+      gap: 8px;
+      min-height: 0;
+    }
+    .canvas-stage.mode-split {
+      /* Dynamic grid columns set via JS */
+    }
+    .canvas-stage.mode-merge {
+      grid-template-columns: 1fr !important;
+      grid-template-rows: 1fr !important;
+    }
+    .canvas-stage.mode-side {
+      grid-template-columns: 1.55fr 1fr !important;
+      grid-template-rows: 1fr !important;
+    }
+    .side-channels-grid {
+      display: grid;
+      gap: 8px;
+      min-height: 0;
+      min-width: 0;
+    }
+
+    .tile-card {
+      position: relative;
+      background: #000;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      min-height: 0;
+      cursor: grab;
+    }
+    .tile-card:active { cursor: grabbing; }
+    .tile-card.is-merge {
+      border-color: rgba(59, 130, 246, 0.55);
+      box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.2);
+    }
+    .tile-card canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .tile-header {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      right: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .tile-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(11, 14, 19, 0.78);
+      backdrop-filter: blur(4px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #fff;
+      pointer-events: auto;
+    }
+    .tile-swatch {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .tile-actions {
+      display: flex;
+      gap: 4px;
+      pointer-events: auto;
+    }
+    .tile-icon-btn {
+      background: rgba(11, 14, 19, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: var(--text-1);
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 10px;
+      cursor: pointer;
+    }
+    .tile-icon-btn:hover {
+      background: var(--bg-3);
+      color: #fff;
+    }
+
+    /* Empty / Drop Overlay */
+    .empty-state {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: radial-gradient(circle at 50% 40%, #141c29 0%, #07090d 75%);
+      z-index: 15;
+      padding: 24px;
+      text-align: center;
+    }
+    .empty-state.hidden { display: none; }
+    .drop-box {
+      border: 2px dashed var(--border-light);
+      border-radius: 14px;
+      padding: 38px 48px;
+      max-width: 560px;
+      background: rgba(19, 24, 32, 0.75);
+      transition: all 0.18s;
+    }
+    .drop-box.dragover {
+      border-color: var(--accent);
+      background: rgba(59, 130, 246, 0.12);
+      transform: scale(1.01);
+    }
+    .drop-icon {
+      font-size: 40px;
+      margin-bottom: 10px;
+    }
+    .drop-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .drop-sub {
+      color: var(--text-1);
+      line-height: 1.6;
+      margin-bottom: 20px;
+      font-size: 13px;
+    }
+    .drop-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .feature-pills {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-top: 16px;
+    }
+    .pill {
+      font-size: 11px;
+      color: var(--text-2);
+      background: var(--bg-1);
+      border: 1px solid var(--border);
+      padding: 3px 9px;
+      border-radius: 99px;
+    }
+
+    /* Drag-over global curtain */
+    .drag-curtain {
+      position: fixed;
+      inset: 0;
+      background: rgba(11, 14, 19, 0.85);
+      border: 3px dashed var(--accent);
+      z-index: 999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      font-weight: 700;
+      color: #93c5fd;
+      pointer-events: none;
+    }
+    .drag-curtain.visible { display: flex; }
+
+    /* Right Sidebar Controls */
+    .sidebar {
+      width: 350px;
+      background: var(--bg-1);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      min-height: 0;
+    }
+    .sidebar-header {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .sidebar-title {
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--text-0);
+    }
+    .sidebar-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .sidebar-scroll::-webkit-scrollbar { width: 6px; }
+    .sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
+    .sidebar-scroll::-webkit-scrollbar-thumb { background: var(--bg-3); border-radius: 3px; }
+
+    /* Global Display Card */
+    .panel-card {
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .panel-card-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    select, input[type="number"] {
+      background: var(--bg-0);
+      border: 1px solid var(--border);
+      color: var(--text-0);
+      border-radius: 4px;
+      padding: 3px 6px;
+      font-size: 12px;
+      font-family: var(--mono);
+    }
+    select:focus, input[type="number"]:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    /* Channel Card */
+    .ch-card {
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      transition: border-color 0.15s;
+    }
+    .ch-card.disabled {
+      opacity: 0.58;
+    }
+    .ch-head {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 10px;
+      background: rgba(0, 0, 0, 0.22);
+      border-bottom: 1px solid var(--border);
+    }
+    .ch-check {
+      width: 15px; height: 15px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .ch-color-input {
+      width: 22px; height: 22px;
+      border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 4px;
+      padding: 0;
+      background: none;
+      cursor: pointer;
+    }
+    .ch-name {
+      font-weight: 600;
+      font-size: 12.5px;
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ch-wave {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-2);
+      background: var(--bg-0);
+      padding: 2px 5px;
+      border-radius: 3px;
+    }
+    .ch-body {
+      padding: 8px 10px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .lut-presets {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .lut-dot {
+      width: 15px; height: 15px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.3);
+      cursor: pointer;
+      transition: transform 0.1s;
+    }
+    .lut-dot:hover { transform: scale(1.18); }
+
+    /* Histogram Canvas */
+    .hist-wrap {
+      position: relative;
+      height: 54px;
+      background: #080b0f;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+      cursor: ew-resize;
+    }
+    .hist-wrap canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Sliders */
+    .slider-row {
+      display: grid;
+      grid-template-columns: 54px 1fr 56px;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+    }
+    .slider-label {
+      color: var(--text-1);
+    }
+    .slider-row input[type="range"] {
+      width: 100%;
+      height: 4px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .slider-num {
+      width: 56px;
+      text-align: right;
+      font-size: 11px;
+      padding: 2px 4px;
+    }
+    .ch-actions {
+      display: flex;
+      gap: 5px;
+      margin-top: 2px;
+    }
+    .ch-actions .btn {
+      flex: 1;
+      justify-content: center;
+    }
+
+    /* Status Bar */
+    .statusbar {
+      height: 28px;
+      background: var(--bg-1);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      gap: 16px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-1);
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .status-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .status-val { color: var(--text-0); }
+
+    /* Loading Overlay */
+    .loader {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 9, 13, 0.72);
+      backdrop-filter: blur(3px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 12px;
+      z-index: 1000;
+    }
+    .loader.visible { display: flex; }
+    .spinner {
+      width: 34px; height: 34px;
+      border: 3px solid var(--bg-3);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Modal */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.68);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 900;
+      padding: 20px;
+    }
+    .modal-bg.visible { display: flex; }
+    .modal {
+      background: var(--bg-1);
+      border: 1px solid var(--border-light);
+      border-radius: 10px;
+      width: 640px;
+      max-width: 95vw;
+      max-height: 82vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+    }
+    .modal-body {
+      padding: 14px 16px;
+      overflow-y: auto;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    .meta-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+    .meta-table td {
+      padding: 5px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .meta-table td:first-child {
+      color: var(--text-2);
+      width: 38%;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 40px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: var(--bg-3);
+      border: 1px solid var(--border-light);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s;
+      z-index: 1200;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- Top Toolbar -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>MicroView CZI</span>
+    </div>
+
+    <input type="file" id="fileInput" accept=".czi" hidden />
+    <button class="btn btn-primary" id="btnOpen">📂 打开 CZI 文件</button>
+    <button class="btn" id="btnDemo" title="生成一份 4 通道 16-bit 荧光细胞 CZI 用于体验测试">🧪 示例数据</button>
+
+    <div class="divider-v"></div>
+
+    <div class="seg-group" title="切换预览布局">
+      <button class="seg-btn active" data-layout="side" id="laySide">左融合 + 右分通道</button>
+      <button class="seg-btn" data-layout="split" id="laySplit">等分网格</button>
+      <button class="seg-btn" data-layout="merge" id="layMerge">仅融合大图</button>
+    </div>
+
+    <button class="btn" id="btnGraySingle" title="单通道面板使用灰度显示（Merge 仍保持彩色）">◐ 单通道灰度</button>
+    <button class="btn active" id="btnScaleBar" title="显示/隐藏物理比例尺">📏 比例尺</button>
+
+    <div class="divider-v"></div>
+
+    <button class="btn" id="btnZoomOut" disabled>−</button>
+    <button class="btn" id="btnZoomFit" disabled title="重置缩放和平移">适应窗口</button>
+    <button class="btn" id="btnZoomIn" disabled>+</button>
+
+    <div class="spacer"></div>
+
+    <span class="file-badge" id="fileNameBadge" title="当前文件">未加载文件</span>
+    <button class="btn" id="btnMeta" disabled>ℹ️ 信息</button>
+    <select id="selExportFmt" title="选择导出图片格式（支持 TIFF / PNG / JPEG）" style="height:28px; padding:0 8px;">
+      <option value="tiff">TIFF (.tif)</option>
+      <option value="png" selected>PNG (.png)</option>
+      <option value="jpeg">JPEG (.jpg)</option>
+    </select>
+    <button class="btn" id="btnExportMerge" disabled title="按所选格式导出当前融合图">💾 导出融合</button>
+    <button class="btn btn-primary" id="btnExportFolder" disabled title="以文件夹为单位导出所有单通道图 + Merge 融合图（逐张分开）">📁 导出分图文件夹</button>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="workspace">
+    <!-- Left / Center Viewport -->
+    <div class="viewport-area">
+      <!-- Z / T / Scene Bar -->
+      <div class="dim-bar" id="dimBar">
+        <div class="dim-control" id="ctrlScene" style="display:none;">
+          <span>Scene (S):</span>
+          <select id="selScene"></select>
+        </div>
+        <div class="dim-control" id="ctrlZ" style="display:none;">
+          <span>Z-Stack:</span>
+          <input type="range" id="rngZ" min="0" max="0" value="0" />
+          <span class="dim-val" id="valZ">1 / 1</span>
+          <button class="btn btn-sm" id="btnMIP" title="最大密度投影 (Maximum Intensity Projection)">MIP 投影</button>
+        </div>
+        <div class="dim-control" id="ctrlT" style="display:none;">
+          <span>Time (T):</span>
+          <input type="range" id="rngT" min="0" max="0" value="0" />
+          <span class="dim-val" id="valT">1 / 1</span>
+          <button class="btn btn-sm" id="btnPlayT">▶ 播放</button>
+        </div>
+      </div>
+
+      <!-- Canvas Multi-Panel Stage -->
+      <div class="canvas-stage mode-side" id="canvasStage"></div>
+
+      <!-- Empty / Welcome Drop State -->
+      <div class="empty-state" id="emptyState">
+        <div class="drop-box" id="dropBox">
+          <div class="drop-icon">🔬</div>
+          <div class="drop-title">拖入 .czi 荧光图像文件即可实时预览</div>
+          <div class="drop-sub">
+            纯本地浏览器运行，零安装、不占硬盘空间，数据不上传服务器。<br />
+            支持 8/12/14/16-bit 多通道荧光、实时曝光/对比度/伽马调节、Z-Stack MIP 与科研拼图导出。
+          </div>
+          <div class="drop-actions">
+            <button class="btn btn-primary" id="btnOpenWelcome">📂 选择本地 .czi 文件</button>
+            <button class="btn" id="btnDemoWelcome">🧪 加载 4 通道荧光示例</button>
+          </div>
+          <div class="feature-pills">
+            <span class="pill">按需分片读取（支持大文件）</span>
+            <span class="pill">多通道 + Merge 同步缩放</span>
+            <span class="pill">实时直方图 &amp; Best Fit</span>
+            <span class="pill">自动读取比例尺</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Status Bar -->
+      <div class="statusbar">
+        <div class="status-item">尺寸: <span class="status-val" id="stDim">-</span></div>
+        <div class="status-item">位深: <span class="status-val" id="stBit">-</span></div>
+        <div class="status-item">缩放: <span class="status-val" id="stZoom">100%</span></div>
+        <div class="status-item">像素尺寸: <span class="status-val" id="stPixel">-</span></div>
+        <div class="status-item" style="margin-left:auto;">光标: <span class="status-val" id="stCursor">移至图像查看坐标与荧光强度</span></div>
+      </div>
+    </div>
+
+    <!-- Right Control Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <span class="sidebar-title">通道与显示控制</span>
+        <div style="display:flex; gap:5px;">
+          <button class="btn btn-sm" id="btnAutoAll" disabled title="对所有通道执行 Best Fit 自动对比度">✨ 全部自动</button>
+          <button class="btn btn-sm" id="btnResetAll" disabled title="重置所有通道参数">↺ 全部重置</button>
+        </div>
+      </div>
+
+      <div class="sidebar-scroll" id="sidebarContent">
+        <!-- Global Merge Settings -->
+        <div class="panel-card" id="globalCard" style="display:none;">
+          <div class="panel-card-title">
+            <span>全局融合设置 (Merge)</span>
+            <button class="btn btn-sm" id="btnFilePreset" style="display:none;" title="恢复 CZI 文件内保存的默认显示参数">还原文件预设</button>
+          </div>
+          <div class="row">
+            <span style="color:var(--text-1); font-size:12px;">融合混合模式</span>
+            <select id="selBlendMode">
+              <option value="add">线性叠加 (Additive · 推荐)</option>
+              <option value="screen">滤色 (Screen · 防过曝)</option>
+              <option value="max">最大值 (Max)</option>
+            </select>
+          </div>
+          <div class="slider-row">
+            <span class="slider-label">总曝光</span>
+            <input type="range" id="rngGlobalExp" min="-2" max="2" step="0.05" value="0" />
+            <input type="number" class="slider-num" id="numGlobalExp" min="-2" max="2" step="0.05" value="0" />
+          </div>
+        </div>
+
+        <!-- Dynamic Channel Cards Container -->
+        <div id="channelList" style="display:flex; flex-direction:column; gap:10px;">
+          <div style="color:var(--text-2); text-align:center; padding:36px 12px; line-height:1.7;">
+            打开 .czi 文件后，<br/>此处将显示所有荧光通道的<br/>直方图、曝光、对比度与伪彩控制面板。
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- Drag Curtain -->
+<div class="drag-curtain" id="dragCurtain">松开鼠标以打开 .czi 文件</div>
+
+<!-- Loader -->
+<div class="loader" id="loader">
+  <div class="spinner"></div>
+  <div id="loaderText" style="font-size:13px; color:var(--text-0);">正在解析 CZI 文件...</div>
+</div>
+
+<!-- Metadata Modal -->
+<div class="modal-bg" id="metaModal">
+  <div class="modal">
+    <div class="modal-head">
+      <span>CZI 图像元数据信息</span>
+      <button class="btn btn-sm" id="btnCloseMeta">✕ 关闭</button>
+    </div>
+    <div class="modal-body" id="metaBody"></div>
+  </div>
+</div>
+
+<!-- Export Folder Modal -->
+<div class="modal-bg" id="exportModal">
+  <div class="modal" style="width:520px;">
+    <div class="modal-head">
+      <span>📁 导出分图文件夹（所有通道 + Merge 分开保存）</span>
+      <button class="btn btn-sm" id="btnCloseExport">✕ 关闭</button>
+    </div>
+    <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+      <div class="row">
+        <span style="color:var(--text-1);">文件夹名称</span>
+        <input type="text" id="inpExportFolder" style="flex:1; max-width:300px; background:var(--bg-0); border:1px solid var(--border); color:var(--text-0); border-radius:4px; padding:5px 8px; font-family:var(--mono); font-size:12px;" />
+      </div>
+      <div class="row">
+        <span style="color:var(--text-1);">图片导出格式</span>
+        <select id="selModalFmt" style="width:220px; padding:5px 8px;">
+          <option value="tiff">TIFF (.tif · 无损科研标准)</option>
+          <option value="png">PNG (.png · 无损压缩)</option>
+          <option value="jpeg">JPEG (.jpg · 95% 高画质)</option>
+        </select>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:6px; padding:8px 10px; background:var(--bg-2); border:1px solid var(--border); border-radius:6px;">
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+          <input type="checkbox" id="chkExpScale" checked style="accent-color:var(--accent);" />
+          <span>在每张导出的图片上绘制比例尺（若已开启比例尺）</span>
+        </label>
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+          <input type="checkbox" id="chkExpPanel" style="accent-color:var(--accent);" />
+          <span>同时在文件夹内额外附带一张合拼总图 (Panel)</span>
+        </label>
+      </div>
+      <div>
+        <div style="font-size:11px; color:var(--text-2); margin-bottom:5px;">将生成的独立文件列表：</div>
+        <div id="exportFilePreview" style="background:var(--bg-0); border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-family:var(--mono); font-size:11.5px; color:var(--text-1); max-height:150px; overflow-y:auto; line-height:1.7; white-space:pre;"></div>
+      </div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:4px;">
+        <button class="btn" id="btnDoExportZip" title="打包为含文件夹结构的 ZIP，兼容所有浏览器，解压即得文件夹">🗜️ 下载 ZIP 文件夹包</button>
+        <button class="btn btn-primary" id="btnDoExportDir" title="在本地直接新建文件夹并逐张写入图片（若浏览器限制则自动转为 ZIP）">📂 直接保存到本地文件夹</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+/*!
+ * MicroView CZI — Independent Lightweight .czi Fluorescence Image Viewer
+ * Note: Independently developed third-party tool, not affiliated with any microscope manufacturer.
+ * Optional Zstd decoding dynamically loads fzstd (MIT License, https://github.com/101arrowz/fzstd).
+ */
+(() => {
+  'use strict';
+
+  /* =========================================================================
+   * 1. Utilities & Color Helpers
+   * ========================================================================= */
+  const $ = (id) => document.getElementById(id);
+
+  function showToast(msg, ms = 2600) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => t.classList.remove('show'), ms);
+  }
+
+  function setLoading(visible, text = '正在处理...') {
+    $('loaderText').textContent = text;
+    $('loader').classList.toggle('visible', visible);
+  }
+
+  function hexToRgb(hex) {
+    if (!hex) return [255, 255, 255];
+    let h = hex.replace('#', '').trim();
+    if (h.length === 8) h = h.slice(2); // CZI ARGB -> RGB
+    if (h.length === 3) h = h.split('').map(c => c + c).join('');
+    if (h.length !== 6) return [255, 255, 255];
+    const n = parseInt(h, 16);
+    if (Number.isNaN(n)) return [255, 255, 255];
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function rgbToHex(r, g, b) {
+    return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+  }
+
+  const LUT_PRESETS = [
+    { name: 'DAPI 蓝', hex: '#2580ff' },
+    { name: '青色 Cyan', hex: '#00ffff' },
+    { name: 'GFP 绿', hex: '#00ff00' },
+    { name: '黄色 YFP', hex: '#ffff00' },
+    { name: '橙色', hex: '#ff8800' },
+    { name: 'RFP 红', hex: '#ff2222' },
+    { name: '洋红 Cy5', hex: '#ff00ff' },
+    { name: '明场/灰', hex: '#ffffff' }
+  ];
+
+  const DEFAULT_CHANNEL_COLORS = [
+    '#2580ff', '#00ff00', '#ff2222', '#ff00ff', '#00ffff', '#ffff00', '#ff8800', '#ffffff'
+  ];
+
+  /* =========================================================================
+   * 2. LZW Decompressor (TIFF/CZI Compression = 2)
+   * ========================================================================= */
+  function decompressLZW(inputBytes, expectedLen) {
+    const out = new Uint8Array(expectedLen);
+    let outPos = 0;
+    let bitPos = 0;
+    const totalBits = inputBytes.length * 8;
+    let codeSize = 9;
+    let nextCode = 258;
+    const CLEAR = 256;
+    const EOI = 257;
+
+    let dict = [];
+    function resetDict() {
+      dict = new Array(4096);
+      for (let i = 0; i < 256; i++) dict[i] = Uint8Array.of(i);
+      codeSize = 9;
+      nextCode = 258;
+    }
+
+    function readCode() {
+      if (bitPos + codeSize > totalBits) return EOI;
+      let val = 0;
+      for (let i = 0; i < codeSize; i++) {
+        const byteIdx = (bitPos + i) >> 3;
+        const bitIdx = 7 - ((bitPos + i) & 7);
+        val = (val << 1) | ((inputBytes[byteIdx] >> bitIdx) & 1);
+      }
+      bitPos += codeSize;
+      return val;
+    }
+
+    resetDict();
+    let prev = null;
+    while (outPos < expectedLen) {
+      const code = readCode();
+      if (code === EOI) break;
+      if (code === CLEAR) {
+        resetDict();
+        prev = null;
+        continue;
+      }
+      let entry;
+      if (dict[code]) {
+        entry = dict[code];
+      } else if (code === nextCode && prev) {
+        entry = new Uint8Array(prev.length + 1);
+        entry.set(prev);
+        entry[prev.length] = prev[0];
+      } else {
+        break;
+      }
+      const copyLen = Math.min(entry.length, expectedLen - outPos);
+      out.set(entry.subarray(0, copyLen), outPos);
+      outPos += copyLen;
+      if (prev && nextCode < 4096) {
+        const merged = new Uint8Array(prev.length + 1);
+        merged.set(prev);
+        merged[prev.length] = entry[0];
+        dict[nextCode++] = merged;
+        if (nextCode === 511) codeSize = 10;
+        else if (nextCode === 1023) codeSize = 11;
+        else if (nextCode === 2047) codeSize = 12;
+      }
+      prev = entry;
+    }
+    return out;
+  }
+
+  /* =========================================================================
+   * 3. Optional On-Demand Zstd Loader (for CZI Compression = 5 / 6)
+   * ========================================================================= */
+  let fzstdPromise = null;
+  function loadFzstd() {
+    if (window.fzstd) return Promise.resolve(window.fzstd);
+    if (!fzstdPromise) {
+      fzstdPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/fzstd@0.1.1/umd/index.js';
+        s.onload = () => window.fzstd ? resolve(window.fzstd) : reject(new Error('fzstd 加载失败'));
+        s.onerror = () => reject(new Error('无法加载 Zstd 解码库（当前可能离线）'));
+        document.head.appendChild(s);
+      });
+    }
+    return fzstdPromise;
+  }
+
+  function unpackHiLoBytes(buf) {
+    const len = buf.length;
+    const half = len >> 1;
+    const out = new Uint8Array(len);
+    for (let i = 0; i < half; i++) {
+      out[i * 2] = buf[i];
+      out[i * 2 + 1] = buf[half + i];
+    }
+    return out;
+  }
+
+  /* =========================================================================
+   * 4. CZI Binary Parser (Random-Access Blob Slicing — Fast for Large Files!)
+   * ========================================================================= */
+  const PIXEL_TYPES = {
+    0: { name: 'Gray8', bytes: 1, components: 1, maxVal: 255, bits: 8 },
+    1: { name: 'Gray16', bytes: 2, components: 1, maxVal: 65535, bits: 16 },
+    2: { name: 'Gray32Float', bytes: 4, components: 1, maxVal: 1.0, bits: 32 },
+    3: { name: 'Bgr24', bytes: 3, components: 3, maxVal: 255, bits: 8 },
+    4: { name: 'Bgr48', bytes: 6, components: 3, maxVal: 65535, bits: 16 },
+    8: { name: 'Bgr96Float', bytes: 12, components: 3, maxVal: 1.0, bits: 32 },
+    9: { name: 'Bgra32', bytes: 4, components: 4, maxVal: 255, bits: 8 },
+    12: { name: 'Gray32', bytes: 4, components: 1, maxVal: 65535, bits: 32 }
+  };
+
+  function readAscii(dv, offset, length) {
+    let s = '';
+    for (let i = 0; i < length; i++) {
+      const c = dv.getUint8(offset + i);
+      if (c === 0) break;
+      s += String.fromCharCode(c);
+    }
+    return s;
+  }
+
+  function readInt64(dv, offset) {
+    return Number(dv.getBigInt64(offset, true));
+  }
+
+  class CziReader {
+    constructor(blob, fileName) {
+      this.blob = blob;
+      this.fileName = fileName;
+      this.fileSize = blob.size;
+      this.header = null;
+      this.xmlText = '';
+      this.meta = {
+        channels: [],
+        pixelSizeX: null, // meters
+        pixelSizeY: null,
+        pixelSizeZ: null,
+        significantBits: null,
+        microscope: '',
+        objective: '',
+        acquisitionDate: '',
+        hasFileDisplay: false
+      };
+      this.entries = [];
+      this.dims = { C: [0], Z: [0], T: [0], S: [0] };
+    }
+
+    async readSlice(offset, length) {
+      const end = Math.min(this.fileSize, offset + length);
+      return await this.blob.slice(offset, end).arrayBuffer();
+    }
+
+    async open() {
+      // 1. Read ZISRAWFILE header (32-byte seg header + 80-byte body)
+      const headBuf = await this.readSlice(0, 128);
+      if (headBuf.byteLength < 112) throw new Error('文件过小，不是有效的 CZI 文件');
+      const dv = new DataView(headBuf);
+      const sig = readAscii(dv, 0, 16);
+      if (sig !== 'ZISRAWFILE') {
+        throw new Error(`无效的 CZI 文件头标识: "${sig}"（预期 ZISRAWFILE）`);
+      }
+      this.header = {
+        major: dv.getInt32(32, true),
+        minor: dv.getInt32(36, true),
+        directoryPosition: readInt64(dv, 32 + 52),
+        metadataPosition: readInt64(dv, 32 + 60),
+        attachmentDirectoryPosition: readInt64(dv, 32 + 72)
+      };
+
+      // 2. Read Metadata XML
+      if (this.header.metadataPosition > 0 && this.header.metadataPosition < this.fileSize) {
+        await this.readMetadata(this.header.metadataPosition);
+      }
+
+      // 3. Read SubBlock Directory
+      if (this.header.directoryPosition > 0 && this.header.directoryPosition < this.fileSize) {
+        await this.readDirectory(this.header.directoryPosition);
+      } else {
+        await this.scanSegmentsFallback();
+      }
+
+      if (this.entries.length === 0) {
+        throw new Error('CZI 文件中未找到任何图像子块 (SubBlock)');
+      }
+
+      // 4. Analyze dimensions (C, Z, T, S)
+      this.analyzeDimensions();
+      return this;
+    }
+
+    async readMetadata(pos) {
+      const segHead = new DataView(await this.readSlice(pos, 32 + 256));
+      const id = readAscii(segHead, 0, 16);
+      if (id !== 'ZISRAWMETADATA') return;
+      const xmlSize = segHead.getInt32(32, true);
+      if (xmlSize <= 0 || xmlSize > 50 * 1024 * 1024) return;
+      const xmlBuf = await this.readSlice(pos + 32 + 256, xmlSize);
+      this.xmlText = new TextDecoder('utf-8').decode(xmlBuf);
+      this.parseXmlMetadata(this.xmlText);
+    }
+
+    parseXmlMetadata(xmlStr) {
+      try {
+        const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+        const qText = (sel, root = doc) => {
+          const el = root.querySelector(sel);
+          return el ? el.textContent.trim() : '';
+        };
+
+        // Scaling (physical pixel size in meters)
+        doc.querySelectorAll('Scaling > Items > Distance').forEach(d => {
+          const id = d.getAttribute('Id');
+          const val = parseFloat(qText('Value', d));
+          if (!Number.isNaN(val) && val > 0) {
+            if (id === 'X') this.meta.pixelSizeX = val;
+            if (id === 'Y') this.meta.pixelSizeY = val;
+            if (id === 'Z') this.meta.pixelSizeZ = val;
+          }
+        });
+
+        // Component bit count (e.g., 12-bit or 14-bit camera stored in 16-bit container)
+        const bitCount = parseInt(qText('Information > Image > ComponentBitCount'), 10);
+        if (bitCount > 0 && bitCount <= 32) this.meta.significantBits = bitCount;
+
+        this.meta.acquisitionDate = qText('Information > Image > AcquisitionDateAndTime');
+        const mic = doc.querySelector('Information > Instrument > Microscopes > Microscope');
+        if (mic) this.meta.microscope = mic.getAttribute('Name') || qText('System', mic) || '';
+        const obj = doc.querySelector('Information > Instrument > Objectives > Objective');
+        if (obj) {
+          const name = obj.getAttribute('Name') || '';
+          const mag = qText('NominalMagnification', obj);
+          const na = qText('LensNA', obj);
+          this.meta.objective = [name, mag ? `${mag}x` : '', na ? `NA ${na}` : ''].filter(Boolean).join(' ');
+        }
+
+        // Image Dimension Channels
+        const chMap = new Map();
+        const imgChNodes = doc.querySelectorAll('Information > Image > Dimensions > Channels > Channel');
+        imgChNodes.forEach((ch, idx) => {
+          const id = ch.getAttribute('Id') || `Channel:${idx}`;
+          const name = ch.getAttribute('Name') || qText('Name', ch) || qText('Fluor', ch) || `Channel ${idx + 1}`;
+          const color = qText('Color', ch);
+          const ex = parseFloat(qText('ExcitationWavelength', ch));
+          const em = parseFloat(qText('EmissionWavelength', ch));
+          const fluor = qText('Fluor', ch) || qText('DyeName', ch);
+          const expRaw = parseFloat(qText('ExposureTime', ch)); // often nanoseconds
+          const info = {
+            index: idx,
+            id,
+            name,
+            fluor,
+            color: color || null,
+            ex: Number.isNaN(ex) ? null : Math.round(ex),
+            em: Number.isNaN(em) ? null : Math.round(em),
+            exposureMs: Number.isNaN(expRaw) ? null : (expRaw > 1e4 ? expRaw / 1e6 : expRaw),
+            presetLow: null,
+            presetHigh: null,
+            presetGamma: null,
+            presetSelected: true
+          };
+          chMap.set(id, info);
+          this.meta.channels.push(info);
+        });
+
+        // DisplaySetting Channels (file-embedded contrast/gamma/color)
+        const dispNodes = doc.querySelectorAll('DisplaySetting > Channels > Channel');
+        dispNodes.forEach((dch, idx) => {
+          const id = dch.getAttribute('Id') || `Channel:${idx}`;
+          let info = chMap.get(id) || this.meta.channels[idx];
+          if (!info) {
+            info = {
+              index: idx, id,
+              name: dch.getAttribute('Name') || qText('ShortName', dch) || `Channel ${idx + 1}`,
+              color: null, ex: null, em: null, fluor: '', exposureMs: null,
+              presetLow: null, presetHigh: null, presetGamma: null, presetSelected: true
+            };
+            this.meta.channels[idx] = info;
+          }
+          const shortName = qText('ShortName', dch);
+          if (shortName && (!info.name || info.name.startsWith('Channel '))) info.name = shortName;
+          const color = qText('Color', dch);
+          if (color) info.color = color;
+          const low = parseFloat(qText('Low', dch));
+          const high = parseFloat(qText('High', dch));
+          const gamma = parseFloat(qText('Gamma', dch));
+          const sel = qText('IsSelected', dch);
+          if (!Number.isNaN(low) && !Number.isNaN(high) && high > low) {
+            info.presetLow = low;
+            info.presetHigh = high;
+            this.meta.hasFileDisplay = true;
+          }
+          if (!Number.isNaN(gamma) && gamma > 0) info.presetGamma = gamma;
+          if (sel === 'false') info.presetSelected = false;
+        });
+      } catch (e) {
+        console.warn('XML metadata parse warning:', e);
+      }
+    }
+
+    parseDirectoryEntryDV(dv, offset) {
+      const schema = readAscii(dv, offset, 2);
+      if (schema !== 'DV') throw new Error(`不支持的目录项格式: ${schema}`);
+      const pixelType = dv.getInt32(offset + 2, true);
+      const filePosition = readInt64(dv, offset + 6);
+      const filePart = dv.getInt32(offset + 14, true);
+      const compression = dv.getInt32(offset + 18, true);
+      const pyramidType = dv.getUint8(offset + 22);
+      const dimCount = dv.getInt32(offset + 28, true);
+
+      const dims = {};
+      let pos = offset + 32;
+      for (let i = 0; i < dimCount; i++) {
+        const name = readAscii(dv, pos, 4).trim();
+        const start = dv.getInt32(pos + 4, true);
+        const size = dv.getInt32(pos + 8, true);
+        const startCoord = dv.getFloat32(pos + 12, true);
+        const storedSize = dv.getInt32(pos + 16, true);
+        dims[name] = { start, size, startCoord, storedSize };
+        pos += 20;
+      }
+
+      return {
+        entry: {
+          pixelType,
+          filePosition,
+          filePart,
+          compression,
+          pyramidType,
+          dimCount,
+          dims,
+          C: dims.C ? dims.C.start : 0,
+          Z: dims.Z ? dims.Z.start : 0,
+          T: dims.T ? dims.T.start : 0,
+          S: dims.S ? dims.S.start : 0,
+          X: dims.X ? dims.X.start : 0,
+          Y: dims.Y ? dims.Y.start : 0,
+          sizeX: dims.X ? dims.X.size : 1,
+          sizeY: dims.Y ? dims.Y.size : 1,
+          storedX: dims.X ? (dims.X.storedSize || dims.X.size) : 1,
+          storedY: dims.Y ? (dims.Y.storedSize || dims.Y.size) : 1
+        },
+        nextOffset: pos
+      };
+    }
+
+    async readDirectory(pos) {
+      const segHeadBuf = await this.readSlice(pos, 32 + 128);
+      const segDv = new DataView(segHeadBuf);
+      const id = readAscii(segDv, 0, 16);
+      if (id !== 'ZISRAWDIRECTORY') {
+        await this.scanSegmentsFallback();
+        return;
+      }
+      const allocSize = readInt64(segDv, 16);
+      const usedSize = readInt64(segDv, 24);
+      const bodyLen = usedSize > 0 ? usedSize : allocSize;
+      const bodyBuf = await this.readSlice(pos + 32, bodyLen);
+      const dv = new DataView(bodyBuf);
+      const entryCount = dv.getInt32(0, true);
+
+      let offset = 128;
+      for (let i = 0; i < entryCount; i++) {
+        if (offset + 32 > dv.byteLength) break;
+        const { entry, nextOffset } = this.parseDirectoryEntryDV(dv, offset);
+        this.entries.push(entry);
+        offset = nextOffset;
+      }
+    }
+
+    async scanSegmentsFallback() {
+      let pos = 0;
+      while (pos + 32 <= this.fileSize) {
+        const hdrBuf = await this.readSlice(pos, 32);
+        const dv = new DataView(hdrBuf);
+        const id = readAscii(dv, 0, 16);
+        const allocSize = readInt64(dv, 16);
+        if (allocSize < 0) break;
+        if (id === 'ZISRAWSUBBLOCK') {
+          const sbBuf = await this.readSlice(pos + 32, 512);
+          const sbDv = new DataView(sbBuf);
+          const { entry } = this.parseDirectoryEntryDV(sbDv, 16);
+          entry.filePosition = pos;
+          this.entries.push(entry);
+        }
+        pos += 32 + allocSize;
+      }
+    }
+
+    analyzeDimensions() {
+      const sets = { C: new Set(), Z: new Set(), T: new Set(), S: new Set() };
+      for (const e of this.entries) {
+        sets.C.add(e.C);
+        sets.Z.add(e.Z);
+        sets.T.add(e.T);
+        sets.S.add(e.S);
+      }
+      for (const k of ['C', 'Z', 'T', 'S']) {
+        this.dims[k] = Array.from(sets[k]).sort((a, b) => a - b);
+      }
+    }
+
+    async readSubBlockPixels(entry) {
+      const sbHeadBuf = await this.readSlice(entry.filePosition, 32 + 512);
+      const dv = new DataView(sbHeadBuf);
+      const segId = readAscii(dv, 0, 16);
+      if (segId !== 'ZISRAWSUBBLOCK') {
+        throw new Error(`SubBlock 偏移处标识异常: ${segId}`);
+      }
+      const metaSize = dv.getInt32(32, true);
+      const dataSize = readInt64(dv, 32 + 8);
+      const dimCount = dv.getInt32(32 + 16 + 28, true);
+      const dirSize = 32 + 20 * dimCount;
+      const bodyHeaderSize = Math.max(256, 16 + dirSize);
+      const dataOffset = entry.filePosition + 32 + bodyHeaderSize + metaSize;
+
+      const rawBuf = await this.readSlice(dataOffset, dataSize);
+      const pInfo = PIXEL_TYPES[entry.pixelType];
+      if (!pInfo) {
+        throw new Error(`暂不支持的像素类型代码: ${entry.pixelType}`);
+      }
+      const expectedBytes = entry.storedX * entry.storedY * pInfo.bytes;
+
+      let bytes;
+      const comp = entry.compression;
+      if (comp === 0) {
+        bytes = new Uint8Array(rawBuf);
+      } else if (comp === 1) {
+        // JPEG
+        const imgBlob = new Blob([rawBuf], { type: 'image/jpeg' });
+        const bmp = await createImageBitmap(imgBlob);
+        const c = document.createElement('canvas');
+        c.width = entry.storedX;
+        c.height = entry.storedY;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(bmp, 0, 0);
+        bmp.close();
+        const rgba = ctx.getImageData(0, 0, entry.storedX, entry.storedY).data;
+        if (pInfo.components === 1) {
+          const gray = new Uint8Array(entry.storedX * entry.storedY);
+          for (let i = 0; i < gray.length; i++) gray[i] = rgba[i * 4];
+          return { data: gray, pInfo };
+        } else {
+          const bgr = new Uint8Array(entry.storedX * entry.storedY * 3);
+          for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+            bgr[j] = rgba[i + 2];
+            bgr[j + 1] = rgba[i + 1];
+            bgr[j + 2] = rgba[i];
+          }
+          return { data: bgr, pInfo };
+        }
+      } else if (comp === 2) {
+        bytes = decompressLZW(new Uint8Array(rawBuf), expectedBytes);
+      } else if (comp === 5 || comp === 6) {
+        const fzstd = await loadFzstd();
+        const u8 = new Uint8Array(rawBuf);
+        if (comp === 5) {
+          bytes = fzstd.decompress(u8);
+        } else {
+          // Zstd1: parse CZI zstd1 header
+          const headerSize = u8[0];
+          let doHiLo = false;
+          if (headerSize === 3 && u8[1] === 1 && (u8[2] & 1) === 1) {
+            doHiLo = true;
+          }
+          let dec = fzstd.decompress(u8.subarray(headerSize));
+          if (doHiLo) dec = unpackHiLoBytes(dec);
+          bytes = dec;
+        }
+      } else if (comp === 4) {
+        throw new Error('该 CZI 使用了 JPEG-XR 压缩（浏览器原生不支持 JPEG-XR 解码），建议在导出时选择无压缩或 Zstd/JPEG。');
+      } else {
+        throw new Error(`不支持的 CZI 压缩格式代码: ${comp}`);
+      }
+
+      // Convert raw bytes to typed array (pad if slightly short)
+      let ab;
+      if (bytes.byteLength >= expectedBytes) {
+        ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + expectedBytes);
+      } else {
+        const padded = new Uint8Array(expectedBytes);
+        padded.set(bytes);
+        ab = padded.buffer;
+      }
+      let data;
+      if (entry.pixelType === 0 || entry.pixelType === 3 || entry.pixelType === 9) {
+        data = new Uint8Array(ab);
+      } else if (entry.pixelType === 1 || entry.pixelType === 4) {
+        data = new Uint16Array(ab);
+      } else if (entry.pixelType === 2 || entry.pixelType === 8) {
+        data = new Float32Array(ab);
+      } else if (entry.pixelType === 12) {
+        data = new Uint32Array(ab);
+      }
+      return { data, pInfo };
+    }
+
+    /**
+     * Assemble a 2D plane for a given (S, Z, T, C).
+     * Automatically selects full-res or pyramid level if the mosaic is huge (> 4096px).
+     */
+    async readPlane(sVal, zVal, tVal, cVal) {
+      let candidates = this.entries.filter(
+        e => e.S === sVal && e.Z === zVal && e.T === tVal && e.C === cVal
+      );
+      if (candidates.length === 0) return null;
+
+      // Prefer full-resolution (storedX === sizeX && pyramidType === 0)
+      let fullRes = candidates.filter(e => e.pyramidType === 0 || (e.storedX === e.sizeX && e.storedY === e.sizeY));
+      if (fullRes.length === 0) fullRes = candidates;
+
+      // Compute full bounding box
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const e of fullRes) {
+        if (e.X < minX) minX = e.X;
+        if (e.Y < minY) minY = e.Y;
+        if (e.X + e.sizeX > maxX) maxX = e.X + e.sizeX;
+        if (e.Y + e.sizeY > maxY) maxY = e.Y + e.sizeY;
+      }
+      const fullW = maxX - minX;
+      const fullH = maxY - minY;
+
+      // If gigantic whole-slide (> 4096px), pick best pyramid level if available
+      let chosen = fullRes;
+      let scale = 1;
+      const MAX_DIM = 4096;
+      if (Math.max(fullW, fullH) > MAX_DIM) {
+        const pyLevels = new Map();
+        for (const e of candidates) {
+          const ratio = Math.round(e.sizeX / Math.max(1, e.storedX));
+          if (!pyLevels.has(ratio)) pyLevels.set(ratio, []);
+          pyLevels.get(ratio).push(e);
+        }
+        const ratios = Array.from(pyLevels.keys()).sort((a, b) => a - b);
+        for (const r of ratios) {
+          if (Math.max(fullW / r, fullH / r) <= MAX_DIM) {
+            chosen = pyLevels.get(r);
+            scale = r;
+            break;
+          }
+        }
+        // Fallback: if no pyramid exists, downsample manually
+        if (scale === 1 && Math.max(fullW, fullH) > MAX_DIM) {
+          scale = Math.ceil(Math.max(fullW, fullH) / MAX_DIM);
+        }
+      }
+
+      const outW = Math.max(1, Math.round(fullW / scale));
+      const outH = Math.max(1, Math.round(fullH / scale));
+      const pInfo = PIXEL_TYPES[chosen[0].pixelType];
+      if (!pInfo) throw new Error(`不支持的像素类型: ${chosen[0].pixelType}`);
+
+      const isSingleTileExact = (chosen.length === 1 && chosen[0].storedX === outW && chosen[0].storedY === outH);
+      if (isSingleTileExact) {
+        const { data } = await this.readSubBlockPixels(chosen[0]);
+        return { data, width: outW, height: outH, pInfo, pixelType: chosen[0].pixelType, scale };
+      }
+
+      // Composite multiple tiles
+      const comps = pInfo.components;
+      let out;
+      if (pInfo.bits === 8) out = new Uint8Array(outW * outH * comps);
+      else if (pInfo.bits === 16) out = new Uint16Array(outW * outH * comps);
+      else out = new Float32Array(outW * outH * comps);
+
+      for (const e of chosen) {
+        const { data } = await this.readSubBlockPixels(e);
+        const dstX0 = Math.round((e.X - minX) / scale);
+        const dstY0 = Math.round((e.Y - minY) / scale);
+        const dstW = Math.max(1, Math.round(e.sizeX / scale));
+        const dstH = Math.max(1, Math.round(e.sizeY / scale));
+        const srcW = e.storedX;
+        const srcH = e.storedY;
+
+        if (dstW === srcW && dstH === srcH) {
+          for (let y = 0; y < srcH; y++) {
+            const dy = dstY0 + y;
+            if (dy < 0 || dy >= outH) continue;
+            const copyW = Math.min(srcW, outW - dstX0);
+            if (copyW <= 0) continue;
+            const srcStart = y * srcW * comps;
+            const dstStart = (dy * outW + dstX0) * comps;
+            out.set(data.subarray(srcStart, srcStart + copyW * comps), dstStart);
+          }
+        } else {
+          // Nearest-neighbor resample for mismatched pyramid/downsample
+          for (let y = 0; y < dstH; y++) {
+            const dy = dstY0 + y;
+            if (dy < 0 || dy >= outH) continue;
+            const sy = Math.min(srcH - 1, Math.floor((y * srcH) / dstH));
+            for (let x = 0; x < dstW; x++) {
+              const dx = dstX0 + x;
+              if (dx < 0 || dx >= outW) continue;
+              const sx = Math.min(srcW - 1, Math.floor((x * srcW) / dstW));
+              const si = (sy * srcW + sx) * comps;
+              const di = (dy * outW + dx) * comps;
+              for (let k = 0; k < comps; k++) out[di + k] = data[si + k];
+            }
+          }
+        }
+      }
+
+      return { data: out, width: outW, height: outH, pInfo, pixelType: chosen[0].pixelType, scale };
+    }
+  }
+
+  /* =========================================================================
+   * 5. Synthetic 4-Channel 16-bit Fluorescence CZI Generator (for Demo)
+   *    Builds a REAL valid binary .czi Blob and feeds it through CziReader!
+   * ========================================================================= */
+  function buildDemoCziBlob() {
+    const W = 512, H = 512, C = 4;
+    // Generate realistic fluorescence microscopy cells:
+    // Ch0: DAPI (nuclei, blue)
+    // Ch1: Alexa 488 (actin / microtubules cytoskeleton, green)
+    // Ch2: mCherry (mitochondria / puncta, red)
+    // Ch3: Alexa 647 (membrane / focal adhesions, magenta)
+    const planes = Array.from({ length: C }, () => new Uint16Array(W * H));
+
+    // Deterministic PRNG
+    let seed = 42193;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const cells = [];
+    for (let i = 0; i < 18; i++) {
+      cells.push({
+        x: 55 + rand() * (W - 110),
+        y: 55 + rand() * (H - 110),
+        rx: 20 + rand() * 14,
+        ry: 15 + rand() * 12,
+        ang: rand() * Math.PI,
+        cytoR: 52 + rand() * 28,
+        nucIntensity: 18000 + rand() * 22000,
+        mitos: Array.from({ length: 14 }, () => ({
+          a: rand() * Math.PI * 2,
+          d: 18 + rand() * 34,
+          s: 2.2 + rand() * 3.0,
+          v: 14000 + rand() * 26000
+        }))
+      });
+    }
+
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const idx = y * W + x;
+        // Camera dark offset + subtle read noise
+        let c0 = 320 + rand() * 180;
+        let c1 = 260 + rand() * 160;
+        let c2 = 240 + rand() * 150;
+        let c3 = 210 + rand() * 140;
+
+        for (let k = 0; k < cells.length; k++) {
+          const cell = cells[k];
+          const dx = x - cell.x;
+          const dy = y - cell.y;
+          const dist2 = dx * dx + dy * dy;
+          if (dist2 > (cell.cytoR + 24) * (cell.cytoR + 24)) continue;
+
+          const cos = Math.cos(cell.ang), sin = Math.sin(cell.ang);
+          const lx = dx * cos + dy * sin;
+          const ly = -dx * sin + dy * cos;
+
+          // DAPI nucleus (elliptical with chromatin texture)
+          const nr2 = (lx * lx) / (cell.rx * cell.rx) + (ly * ly) / (cell.ry * cell.ry);
+          if (nr2 < 1.35) {
+            const prof = Math.exp(-nr2 * 2.2);
+            const chromatin = 0.78 + 0.22 * Math.sin(lx * 0.45) * Math.cos(ly * 0.45);
+            c0 += cell.nucIntensity * prof * chromatin;
+          }
+
+          // GFP cytoskeleton filaments (radial + wavy fibers in cytoplasm)
+          const cr = Math.sqrt(dist2) / cell.cytoR;
+          if (cr < 1.15 && nr2 > 0.55) {
+            const angle = Math.atan2(dy, dx);
+            const fiber = Math.pow(0.5 + 0.5 * Math.sin(angle * 10 + cr * 5 + k), 4);
+            const env = Math.exp(-Math.pow((cr - 0.62) / 0.34, 2));
+            c1 += (4500 + 24000 * fiber) * env;
+          }
+
+          // Cy5 cell membrane ring
+          if (cr > 0.72 && cr < 1.18) {
+            const ring = Math.exp(-Math.pow((cr - 0.95) / 0.08, 2));
+            const modulation = 0.65 + 0.35 * Math.sin(Math.atan2(dy, dx) * 6 + k);
+            c3 += 26000 * ring * modulation;
+          }
+
+          // mCherry mitochondria puncta
+          for (let m = 0; m < cell.mitos.length; m++) {
+            const mi = cell.mitos[m];
+            const mx = cell.x + Math.cos(mi.a) * mi.d;
+            const my = cell.y + Math.sin(mi.a) * mi.d;
+            const md2 = (x - mx) * (x - mx) + (y - my) * (y - my);
+            if (md2 < mi.s * mi.s * 6) {
+              c2 += mi.v * Math.exp(-md2 / (2 * mi.s * mi.s));
+            }
+          }
+        }
+
+        planes[0][idx] = Math.min(65535, Math.round(c0));
+        planes[1][idx] = Math.min(65535, Math.round(c1));
+        planes[2][idx] = Math.min(65535, Math.round(c2));
+        planes[3][idx] = Math.min(65535, Math.round(c3));
+      }
+    }
+
+    // Build XML Metadata
+    const xmlStr = `<?xml version="1.0" encoding="utf-8"?>
+<ImageDocument>
+  <Metadata>
+    <Information>
+      <Image>
+        <AcquisitionDateAndTime>2026-12-23T09:30:00Z</AcquisitionDateAndTime>
+        <ComponentBitCount>16</ComponentBitCount>
+        <SizeX>${W}</SizeX><SizeY>${H}</SizeY><SizeC>${C}</SizeC><SizeZ>1</SizeZ><SizeT>1</SizeT>
+        <Dimensions>
+          <Channels>
+            <Channel Id="Channel:0" Name="DAPI"><Fluor>DAPI</Fluor><Color>#FF2580FF</Color><ExcitationWavelength>353</ExcitationWavelength><EmissionWavelength>465</EmissionWavelength><ExposureTime>45000000</ExposureTime></Channel>
+            <Channel Id="Channel:1" Name="Alexa 488 (Actin)"><Fluor>Alexa Fluor 488</Fluor><Color>#FF00FF00</Color><ExcitationWavelength>493</ExcitationWavelength><EmissionWavelength>517</EmissionWavelength><ExposureTime>120000000</ExposureTime></Channel>
+            <Channel Id="Channel:2" Name="mCherry (Mito)"><Fluor>mCherry</Fluor><Color>#FFFF2222</Color><ExcitationWavelength>587</ExcitationWavelength><EmissionWavelength>610</EmissionWavelength><ExposureTime>180000000</ExposureTime></Channel>
+            <Channel Id="Channel:3" Name="Alexa 647 (Membrane)"><Fluor>Alexa Fluor 647</Fluor><Color>#FFFF00FF</Color><ExcitationWavelength>653</ExcitationWavelength><EmissionWavelength>668</EmissionWavelength><ExposureTime>220000000</ExposureTime></Channel>
+          </Channels>
+        </Dimensions>
+      </Image>
+      <Instrument>
+        <Microscopes><Microscope Name="Fluorescence Microscope (Demo)" /></Microscopes>
+        <Objectives><Objective Name="63x/1.4 Oil (Demo)"><NominalMagnification>63</NominalMagnification><LensNA>1.4</LensNA></Objective></Objectives>
+      </Instrument>
+    </Information>
+    <Scaling>
+      <Items>
+        <Distance Id="X"><Value>1.0317e-7</Value></Distance>
+        <Distance Id="Y"><Value>1.0317e-7</Value></Distance>
+      </Items>
+    </Scaling>
+  </Metadata>
+</ImageDocument>`;
+    const xmlBytes = new TextEncoder().encode(xmlStr);
+
+    // Helper to write segment header
+    function makeSegHeader(id, allocSize, usedSize) {
+      const buf = new ArrayBuffer(32);
+      const dv = new DataView(buf);
+      for (let i = 0; i < id.length; i++) dv.setUint8(i, id.charCodeAt(i));
+      dv.setBigInt64(16, BigInt(allocSize), true);
+      dv.setBigInt64(24, BigInt(usedSize), true);
+      return new Uint8Array(buf);
+    }
+
+    function makeDirEntryDV(cIdx, filePos) {
+      // 3 dims: X, Y, C -> 32 + 3*20 = 92 bytes
+      const buf = new ArrayBuffer(92);
+      const dv = new DataView(buf);
+      dv.setUint8(0, 68); dv.setUint8(1, 86); // "DV"
+      dv.setInt32(2, 1, true); // Gray16
+      dv.setBigInt64(6, BigInt(filePos), true);
+      dv.setInt32(14, 0, true);
+      dv.setInt32(18, 0, true); // Uncompressed
+      dv.setUint8(22, 0);
+      dv.setInt32(28, 3, true); // 3 dims
+      const dims = [
+        ['X', 0, W, W],
+        ['Y', 0, H, H],
+        ['C', cIdx, 1, 1]
+      ];
+      let o = 32;
+      for (const [name, st, sz, stored] of dims) {
+        dv.setUint8(o, name.charCodeAt(0));
+        dv.setInt32(o + 4, st, true);
+        dv.setInt32(o + 8, sz, true);
+        dv.setFloat32(o + 12, 0, true);
+        dv.setInt32(o + 16, stored, true);
+        o += 20;
+      }
+      return new Uint8Array(buf);
+    }
+
+    // Calculate offsets:
+    // 0: ZISRAWFILE (32 + 512)
+    // 544: ZISRAWMETADATA (32 + 256 + xmlBytes.length)
+    // then C ZISRAWSUBBLOCK segments (each 32 + 256 + W*H*2)
+    // then ZISRAWDIRECTORY (32 + 128 + C*92)
+    const fileHdrTotal = 32 + 512;
+    const metaPos = fileHdrTotal;
+    const metaBodySize = 256 + xmlBytes.length;
+    const sbStart = metaPos + 32 + metaBodySize;
+    const sbDataSize = W * H * 2;
+    const sbBodySize = 256 + sbDataSize;
+    const sbTotalSize = 32 + sbBodySize;
+    const dirPos = sbStart + C * sbTotalSize;
+    const dirBodySize = 128 + C * 92;
+
+    const parts = [];
+
+    // 1. ZISRAWFILE
+    parts.push(makeSegHeader('ZISRAWFILE', 512, 512));
+    const fhBody = new ArrayBuffer(512);
+    const fhDv = new DataView(fhBody);
+    fhDv.setInt32(0, 1, true);
+    fhDv.setInt32(4, 0, true);
+    fhDv.setBigInt64(52, BigInt(dirPos), true);
+    fhDv.setBigInt64(60, BigInt(metaPos), true);
+    parts.push(new Uint8Array(fhBody));
+
+    // 2. ZISRAWMETADATA
+    parts.push(makeSegHeader('ZISRAWMETADATA', metaBodySize, metaBodySize));
+    const mh = new ArrayBuffer(256);
+    new DataView(mh).setInt32(0, xmlBytes.length, true);
+    parts.push(new Uint8Array(mh), xmlBytes);
+
+    // 3. ZISRAWSUBBLOCKs
+    const sbPositions = [];
+    for (let c = 0; c < C; c++) {
+      const pos = sbStart + c * sbTotalSize;
+      sbPositions.push(pos);
+      parts.push(makeSegHeader('ZISRAWSUBBLOCK', sbBodySize, sbBodySize));
+      const sbHead = new Uint8Array(256);
+      const sdv = new DataView(sbHead.buffer);
+      sdv.setInt32(0, 0, true); // metaSize
+      sdv.setInt32(4, 0, true); // attachSize
+      sdv.setBigInt64(8, BigInt(sbDataSize), true);
+      sbHead.set(makeDirEntryDV(c, pos), 16);
+      parts.push(sbHead);
+      parts.push(new Uint8Array(planes[c].buffer));
+    }
+
+    // 4. ZISRAWDIRECTORY
+    parts.push(makeSegHeader('ZISRAWDIRECTORY', dirBodySize, dirBodySize));
+    const dh = new ArrayBuffer(128);
+    new DataView(dh).setInt32(0, C, true);
+    parts.push(new Uint8Array(dh));
+    for (let c = 0; c < C; c++) {
+      parts.push(makeDirEntryDV(c, sbPositions[c]));
+    }
+
+    return new Blob(parts, { type: 'application/octet-stream' });
+  }
+
+  /* =========================================================================
+   * 6. Application State & Rendering Engine
+   * ========================================================================= */
+  const state = {
+    reader: null,
+    width: 0,
+    height: 0,
+    pixelScale: 1, // >1 if downsampled pyramid
+    curS: 0,
+    curZ: 0,
+    curT: 0,
+    mipMode: false,
+    playTimer: null,
+
+    layout: 'side', // 'side' | 'split' | 'merge'
+    graySingle: false,
+    showScaleBar: true,
+    blendMode: 'add', // 'add' | 'screen' | 'max'
+    globalExposure: 0, // EV (-2 .. +2)
+
+    // Pan & Zoom (shared across all tiles!)
+    zoom: 1,
+    panX: 0,
+    panY: 0,
+
+    // Channels: array of channel objects
+    // { idx, cVal, name, wave, color, enabled, data, pInfo, maxPossible,
+    //   min, max, exposure, contrast, gamma,
+    //   hist, dataMin, dataMax, pLow, pHigh,
+    //   presetLow, presetHigh, presetGamma,
+    //   lut, offscreenCanvas, offscreenCtx, imgData }
+    channels: [],
+
+    // Merge offscreen canvas
+    mergeCanvas: document.createElement('canvas'),
+    mergeCtx: null,
+    mergeImgData: null,
+
+    // Active display canvases in DOM
+    tileCanvases: [], // { type: 'merge'|'channel', chIdx, canvas, ctx }
+    tileAbort: null,
+    sidebarAbort: null
+  };
+  state.mergeCtx = state.mergeCanvas.getContext('2d');
+
+  /* =========================================================================
+   * 7. Statistics, LUT Building & Real-Time Compositing
+   * ========================================================================= */
+  function computeChannelStats(ch) {
+    const data = ch.data;
+    const isRGB = ch.pInfo.components >= 3;
+    const len = ch.width * ch.height;
+    const bins = 256;
+    const hist = new Uint32Array(bins);
+
+    // Determine effective max possible value
+    let maxPossible = ch.pInfo.maxVal;
+    if (ch.pInfo.bits === 16 && state.reader.meta.significantBits && state.reader.meta.significantBits < 16) {
+      // Check if actual data exceeds significantBits
+      let peak = 0;
+      const step = Math.max(1, Math.floor(len / 50000));
+      for (let i = 0; i < data.length; i += step) if (data[i] > peak) peak = data[i];
+      const sigMax = (1 << state.reader.meta.significantBits) - 1;
+      maxPossible = peak <= sigMax ? sigMax : 65535;
+    } else if (ch.pInfo.bits === 32) {
+      let peak = 0;
+      for (let i = 0; i < data.length; i++) if (data[i] > peak) peak = data[i];
+      maxPossible = peak > 0 ? peak : 1;
+    }
+    ch.maxPossible = maxPossible;
+
+    let dMin = Infinity, dMax = -Infinity;
+    const step = Math.max(1, Math.floor(len / 200000)); // fast sampling for huge images
+    let count = 0;
+    const comps = ch.pInfo.components;
+
+    for (let p = 0; p < len; p += step) {
+      let v;
+      if (isRGB) {
+        const i = p * comps;
+        v = 0.114 * data[i] + 0.587 * data[i + 1] + 0.299 * data[i + 2];
+      } else {
+        v = data[p];
+      }
+      if (v < dMin) dMin = v;
+      if (v > dMax) dMax = v;
+      const b = Math.max(0, Math.min(bins - 1, Math.floor((v / maxPossible) * (bins - 1))));
+      hist[b]++;
+      count++;
+    }
+
+    if (dMin === Infinity) { dMin = 0; dMax = maxPossible; }
+    ch.dataMin = dMin;
+    ch.dataMax = dMax;
+    ch.hist = hist;
+
+    // Compute 0.2% and 99.85% percentiles for Best Fit
+    let acc = 0, pLowBin = 0, pHighBin = bins - 1;
+    const lowTarget = count * 0.002;
+    const highTarget = count * 0.9985;
+    for (let i = 0; i < bins; i++) {
+      acc += hist[i];
+      if (acc >= lowTarget && pLowBin === 0 && i > 0) pLowBin = i;
+      if (acc >= highTarget) { pHighBin = i; break; }
+    }
+    ch.pLow = Math.round((pLowBin / (bins - 1)) * maxPossible);
+    ch.pHigh = Math.max(ch.pLow + 1, Math.round(((pHighBin + 1) / bins) * maxPossible));
+  }
+
+  function buildChannelLUT(ch) {
+    // Effective min/max adjusted by exposure & contrast sliders
+    const range = Math.max(1e-6, ch.max - ch.min);
+    const expGain = Math.pow(2, ch.exposure + state.globalExposure);
+    const contrastFactor = ch.contrast; // 0.2 .. 3.0, default 1.0
+    const invGamma = 1 / Math.max(0.05, ch.gamma);
+
+    const lutSize = ch.pInfo.bits === 8 ? 256 : 65536;
+    if (!ch.lut || ch.lut.length !== lutSize) {
+      ch.lut = new Uint8Array(lutSize);
+    }
+    const lut = ch.lut;
+    const scaleToRaw = ch.pInfo.bits === 32 ? (ch.maxPossible / 65535) : 1;
+
+    for (let i = 0; i < lutSize; i++) {
+      const raw = i * scaleToRaw;
+      let t = (raw - ch.min) / range;
+      // Apply exposure gain
+      t = t * expGain;
+      // Apply contrast around 0.5
+      if (contrastFactor !== 1) {
+        t = (t - 0.5) * contrastFactor + 0.5;
+      }
+      if (t <= 0) {
+        lut[i] = 0;
+      } else if (t >= 1) {
+        lut[i] = 255;
+      } else {
+        lut[i] = Math.round(Math.pow(t, invGamma) * 255);
+      }
+    }
+  }
+
+  function renderChannelOffscreen(ch) {
+    buildChannelLUT(ch);
+    const W = ch.width, H = ch.height;
+    if (ch.offscreenCanvas.width !== W || ch.offscreenCanvas.height !== H) {
+      ch.offscreenCanvas.width = W;
+      ch.offscreenCanvas.height = H;
+      ch.imgData = ch.offscreenCtx.createImageData(W, H);
+    }
+    const dst = ch.imgData.data;
+    const src = ch.data;
+    const lut = ch.lut;
+    const len = W * H;
+    const comps = ch.pInfo.components;
+    const isFloat = ch.pInfo.bits === 32;
+    const fScale = isFloat ? (65535 / Math.max(1e-9, ch.maxPossible)) : 1;
+
+    if (comps >= 3) {
+      // Native BGR/BGRA image
+      for (let p = 0; p < len; p++) {
+        const si = p * comps;
+        const di = p * 4;
+        const b = isFloat ? Math.max(0, Math.min(65535, (src[si] * fScale) | 0)) : src[si];
+        const g = isFloat ? Math.max(0, Math.min(65535, (src[si + 1] * fScale) | 0)) : src[si + 1];
+        const r = isFloat ? Math.max(0, Math.min(65535, (src[si + 2] * fScale) | 0)) : src[si + 2];
+        dst[di] = lut[r];
+        dst[di + 1] = lut[g];
+        dst[di + 2] = lut[b];
+        dst[di + 3] = 255;
+      }
+    } else {
+      const [cr, cg, cb] = state.graySingle ? [255, 255, 255] : hexToRgb(ch.color);
+      const rK = cr / 255, gK = cg / 255, bK = cb / 255;
+      if (state.graySingle) {
+        for (let p = 0; p < len; p++) {
+          const idx = isFloat ? Math.max(0, Math.min(65535, (src[p] * fScale) | 0)) : src[p];
+          const v = lut[idx];
+          const di = p * 4;
+          dst[di] = v;
+          dst[di + 1] = v;
+          dst[di + 2] = v;
+          dst[di + 3] = 255;
+        }
+      } else {
+        for (let p = 0; p < len; p++) {
+          const idx = isFloat ? Math.max(0, Math.min(65535, (src[p] * fScale) | 0)) : src[p];
+          const v = lut[idx];
+          const di = p * 4;
+          dst[di] = (v * rK) | 0;
+          dst[di + 1] = (v * gK) | 0;
+          dst[di + 2] = (v * bK) | 0;
+          dst[di + 3] = 255;
+        }
+      }
+    }
+    ch.offscreenCtx.putImageData(ch.imgData, 0, 0);
+  }
+
+  function renderMergeOffscreen() {
+    const W = state.width, H = state.height;
+    if (!W || !H) return;
+    if (state.mergeCanvas.width !== W || state.mergeCanvas.height !== H) {
+      state.mergeCanvas.width = W;
+      state.mergeCanvas.height = H;
+      state.mergeImgData = state.mergeCtx.createImageData(W, H);
+    }
+    const dst = state.mergeImgData.data;
+    const len = W * H;
+    // Clear RGB to 0, alpha to 255
+    for (let i = 0; i < len * 4; i += 4) {
+      dst[i] = 0; dst[i + 1] = 0; dst[i + 2] = 0; dst[i + 3] = 255;
+    }
+
+    const mode = state.blendMode;
+    for (const ch of state.channels) {
+      if (!ch.enabled || !ch.data) continue;
+      const src = ch.data;
+      const lut = ch.lut;
+      const comps = ch.pInfo.components;
+      const isFloat = ch.pInfo.bits === 32;
+      const fScale = isFloat ? (65535 / Math.max(1e-9, ch.maxPossible)) : 1;
+
+      if (comps >= 3) {
+        for (let p = 0; p < len; p++) {
+          const si = p * comps;
+          const di = p * 4;
+          const r = lut[isFloat ? Math.max(0, Math.min(65535, (src[si + 2] * fScale) | 0)) : src[si + 2]];
+          const g = lut[isFloat ? Math.max(0, Math.min(65535, (src[si + 1] * fScale) | 0)) : src[si + 1]];
+          const b = lut[isFloat ? Math.max(0, Math.min(65535, (src[si] * fScale) | 0)) : src[si]];
+          blendPixel(dst, di, r, g, b, mode);
+        }
+      } else {
+        const [cr, cg, cb] = hexToRgb(ch.color);
+        const rK = cr / 255, gK = cg / 255, bK = cb / 255;
+        for (let p = 0; p < len; p++) {
+          const idx = isFloat ? Math.max(0, Math.min(65535, (src[p] * fScale) | 0)) : src[p];
+          const v = lut[idx];
+          if (v === 0) continue;
+          const di = p * 4;
+          blendPixel(dst, di, (v * rK) | 0, (v * gK) | 0, (v * bK) | 0, mode);
+        }
+      }
+    }
+    state.mergeCtx.putImageData(state.mergeImgData, 0, 0);
+  }
+
+  function blendPixel(dst, di, r, g, b, mode) {
+    if (mode === 'add') {
+      const nr = dst[di] + r;
+      const ng = dst[di + 1] + g;
+      const nb = dst[di + 2] + b;
+      dst[di] = nr > 255 ? 255 : nr;
+      dst[di + 1] = ng > 255 ? 255 : ng;
+      dst[di + 2] = nb > 255 ? 255 : nb;
+    } else if (mode === 'screen') {
+      dst[di] = 255 - (((255 - dst[di]) * (255 - r)) >> 8);
+      dst[di + 1] = 255 - (((255 - dst[di + 1]) * (255 - g)) >> 8);
+      dst[di + 2] = 255 - (((255 - dst[di + 2]) * (255 - b)) >> 8);
+    } else {
+      if (r > dst[di]) dst[di] = r;
+      if (g > dst[di + 1]) dst[di + 1] = g;
+      if (b > dst[di + 2]) dst[di + 2] = b;
+    }
+  }
+
+  /* =========================================================================
+   * 8. Display Drawing (Synchronized Pan/Zoom + Scale Bar)
+   * ========================================================================= */
+  let rafId = null;
+  function scheduleRender(dirtyChannelIdx = -1) {
+    if (dirtyChannelIdx === -2) {
+      // Only viewport pan/zoom changed — no pixel recompute needed!
+      if (!rafId) {
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          paintAllTiles();
+        });
+      }
+      return;
+    }
+    scheduleRender._dirty = scheduleRender._dirty || new Set();
+    if (dirtyChannelIdx === -1) {
+      state.channels.forEach((_, i) => scheduleRender._dirty.add(i));
+    } else {
+      scheduleRender._dirty.add(dirtyChannelIdx);
+    }
+    if (!rafId) {
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        const dirty = scheduleRender._dirty;
+        scheduleRender._dirty = new Set();
+        for (const i of dirty) {
+          if (state.channels[i]) {
+            renderChannelOffscreen(state.channels[i]);
+            drawHistogram(state.channels[i]);
+          }
+        }
+        renderMergeOffscreen();
+        paintAllTiles();
+      });
+    }
+  }
+
+  function getScaleBarSpec(targetPxWidth) {
+    const pxMeters = state.reader?.meta?.pixelSizeX;
+    if (!pxMeters) return null;
+    const umPerImgPx = pxMeters * 1e6 * state.pixelScale;
+    const umPerScreenPx = umPerImgPx / state.zoom;
+    const idealUm = targetPxWidth * umPerScreenPx;
+    const niceSteps = [0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
+    let best = niceSteps[0];
+    for (const s of niceSteps) {
+      if (Math.abs(s - idealUm) < Math.abs(best - idealUm)) best = s;
+    }
+    const barPx = best / umPerScreenPx;
+    const label = best >= 1000 ? `${best / 1000} mm` : `${best} µm`;
+    return { barPx, label };
+  }
+
+  function drawScaleBar(ctx, cw, ch, isExport = false) {
+    if (!state.showScaleBar) return;
+    const pxMeters = state.reader?.meta?.pixelSizeX;
+    if (!pxMeters) return;
+
+    let barPx, label;
+    if (isExport) {
+      const umPerPx = pxMeters * 1e6 * state.pixelScale;
+      const idealUm = (cw * 0.14) * umPerPx;
+      const niceSteps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000];
+      let best = niceSteps[0];
+      for (const s of niceSteps) if (Math.abs(s - idealUm) < Math.abs(best - idealUm)) best = s;
+      barPx = best / umPerPx;
+      label = best >= 1000 ? `${best / 1000} mm` : `${best} µm`;
+    } else {
+      const spec = getScaleBarSpec(Math.min(110, cw * 0.22));
+      if (!spec || spec.barPx < 16 || spec.barPx > cw * 0.5) return;
+      barPx = spec.barPx;
+      label = spec.label;
+    }
+
+    const margin = isExport ? Math.max(18, cw * 0.03) : 12;
+    const barH = isExport ? Math.max(4, Math.round(cw * 0.008)) : 3;
+    const fontSize = isExport ? Math.max(14, Math.round(cw * 0.024)) : 11;
+    const x = cw - margin - barPx;
+    const y = ch - margin - barH;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(x - 6, y - fontSize - 8, barPx + 12, fontSize + barH + 14);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x, y, barPx, barH);
+    ctx.font = `600 ${fontSize}px ${getComputedStyle(document.body).fontFamily}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(label, x + barPx / 2, y - 4);
+    ctx.restore();
+  }
+
+  function paintAllTiles() {
+    const dpr = window.devicePixelRatio || 1;
+    for (const tile of state.tileCanvases) {
+      const canvas = tile.canvas;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      const cw = Math.round(rect.width * dpr);
+      const ch = Math.round(rect.height * dpr);
+      if (canvas.width !== cw || canvas.height !== ch) {
+        canvas.width = cw;
+        canvas.height = ch;
+      }
+      const ctx = tile.ctx;
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, rect.width, rect.height);
+
+      const srcCanvas = tile.type === 'merge'
+        ? state.mergeCanvas
+        : state.channels[tile.chIdx]?.offscreenCanvas;
+
+      if (srcCanvas && state.width > 0) {
+        // Compute base fit scale for this tile
+        const fitScale = Math.min(rect.width / state.width, rect.height / state.height);
+        const effScale = fitScale * state.zoom;
+        const drawW = state.width * effScale;
+        const drawH = state.height * effScale;
+        const dx = (rect.width - drawW) / 2 + state.panX * effScale;
+        const dy = (rect.height - drawH) / 2 + state.panY * effScale;
+
+        ctx.imageSmoothingEnabled = effScale < 2.5;
+        ctx.drawImage(srcCanvas, dx, dy, drawW, drawH);
+
+        // Save transform for mouse coordinate mapping
+        tile._transform = { dx, dy, effScale };
+
+        if (tile.type === 'merge' || state.channels.length === 1) {
+          drawScaleBar(ctx, rect.width, rect.height, false);
+        }
+      }
+      ctx.restore();
+    }
+    $('stZoom').textContent = `${Math.round(state.zoom * 100)}%`;
+  }
+
+  /* =========================================================================
+   * 9. Build Viewport Grid & Interactive Pan/Zoom/Inspector
+   * ========================================================================= */
+  function buildViewportTiles() {
+    if (state.tileAbort) state.tileAbort.abort();
+    state.tileAbort = new AbortController();
+    const stage = $('canvasStage');
+    stage.innerHTML = '';
+    stage.className = `canvas-stage mode-${state.layout}`;
+    state.tileCanvases = [];
+
+    if (!state.channels.length) return;
+
+    const makeTile = (type, chIdx = -1) => {
+      const card = document.createElement('div');
+      card.className = 'tile-card' + (type === 'merge' ? ' is-merge' : '');
+
+      const head = document.createElement('div');
+      head.className = 'tile-header';
+
+      const label = document.createElement('div');
+      label.className = 'tile-label';
+      if (type === 'merge') {
+        label.innerHTML = `<span class="tile-swatch" style="background:conic-gradient(#2580ff,#0f0,#f22,#f0f,#2580ff)"></span><span>Merge 融合预览</span>`;
+      } else {
+        const ch = state.channels[chIdx];
+        label.innerHTML = `<span class="tile-swatch" id="tileSwatch_${chIdx}" style="background:${ch.color}"></span><span>${escapeHtml(ch.name)}</span>`;
+      }
+      head.appendChild(label);
+
+      const actions = document.createElement('div');
+      actions.className = 'tile-actions';
+      if (type === 'channel') {
+        const btnSave = document.createElement('button');
+        btnSave.className = 'tile-icon-btn';
+        btnSave.textContent = '导出';
+        btnSave.title = '按当前所选格式单独导出该通道图片';
+        btnSave.onclick = (e) => { e.stopPropagation(); exportSingleChannel(chIdx); };
+        actions.appendChild(btnSave);
+      }
+      head.appendChild(actions);
+
+      const canvas = document.createElement('canvas');
+      card.appendChild(head);
+      card.appendChild(canvas);
+
+      const tileObj = { type, chIdx, canvas, ctx: canvas.getContext('2d'), _transform: null };
+      state.tileCanvases.push(tileObj);
+      attachTileInteractions(card, tileObj);
+      return card;
+    };
+
+    if (state.layout === 'merge' || state.channels.length === 1) {
+      stage.className = 'canvas-stage mode-merge';
+      stage.appendChild(makeTile(state.channels.length === 1 ? 'channel' : 'merge', state.channels.length === 1 ? 0 : -1));
+    } else if (state.layout === 'side') {
+      stage.appendChild(makeTile('merge'));
+      const rightGrid = document.createElement('div');
+      rightGrid.className = 'side-channels-grid';
+      const n = state.channels.length;
+      const cols = n <= 2 ? 1 : 2;
+      const rows = Math.ceil(n / cols);
+      rightGrid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+      rightGrid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+      for (let i = 0; i < n; i++) rightGrid.appendChild(makeTile('channel', i));
+      stage.appendChild(rightGrid);
+    } else {
+      // 'split': equal grid of all channels + merge
+      const total = state.channels.length + 1;
+      const cols = total <= 2 ? 2 : total <= 4 ? 2 : 3;
+      const rows = Math.ceil(total / cols);
+      stage.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+      stage.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+      for (let i = 0; i < state.channels.length; i++) stage.appendChild(makeTile('channel', i));
+      stage.appendChild(makeTile('merge'));
+    }
+
+    paintAllTiles();
+  }
+
+  function attachTileInteractions(card, tileObj) {
+    let dragging = false;
+    let lastX = 0, lastY = 0;
+
+    card.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+      state.zoom = Math.max(0.25, Math.min(24, state.zoom * factor));
+      scheduleRender(-2);
+    }, { passive: false });
+
+    card.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      const scale = tileObj._transform?.effScale || 1;
+      state.panX += dx / scale;
+      state.panY += dy / scale;
+      scheduleRender(-2);
+    }, { signal: state.tileAbort.signal });
+
+    window.addEventListener('mouseup', () => { dragging = false; }, { signal: state.tileAbort.signal });
+
+    card.addEventListener('dblclick', () => {
+      state.zoom = 1; state.panX = 0; state.panY = 0;
+      scheduleRender(-2);
+    });
+
+    card.addEventListener('mousemove', (e) => {
+      if (!tileObj._transform || !state.channels.length) return;
+      const rect = tileObj.canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const { dx, dy, effScale } = tileObj._transform;
+      const ix = Math.floor((mx - dx) / effScale);
+      const iy = Math.floor((my - dy) / effScale);
+      if (ix >= 0 && ix < state.width && iy >= 0 && iy < state.height) {
+        const idx = iy * state.width + ix;
+        const vals = state.channels.map(ch => {
+          if (!ch.data) return '';
+          const v = ch.pInfo.components >= 3
+            ? `${ch.data[idx * ch.pInfo.components + 2]},${ch.data[idx * ch.pInfo.components + 1]},${ch.data[idx * ch.pInfo.components]}`
+            : (ch.pInfo.bits === 32 ? ch.data[idx].toFixed(2) : ch.data[idx]);
+          return `${ch.name.split(' ')[0]}:${v}`;
+        }).join('  ');
+        $('stCursor').textContent = `(${ix}, ${iy})  ${vals}`;
+      }
+    });
+  }
+
+  /* =========================================================================
+   * 10. Channel Control Sidebar & Interactive Histograms
+   * ========================================================================= */
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function buildSidebarControls() {
+    if (state.sidebarAbort) state.sidebarAbort.abort();
+    state.sidebarAbort = new AbortController();
+    const list = $('channelList');
+    list.innerHTML = '';
+    $('globalCard').style.display = state.channels.length ? 'flex' : 'none';
+    $('btnFilePreset').style.display = state.reader?.meta?.hasFileDisplay ? 'inline-flex' : 'none';
+
+    state.channels.forEach((ch, idx) => {
+      const card = document.createElement('div');
+      card.className = 'ch-card' + (ch.enabled ? '' : ' disabled');
+      card.id = `chCard_${idx}`;
+
+      const waveText = (ch.ex || ch.em) ? `${ch.ex || '?'} / ${ch.em || '?'} nm` : `${ch.pInfo.name}`;
+      const stepVal = ch.pInfo.bits === 32 ? '0.01' : '1';
+
+      card.innerHTML = `
+        <div class="ch-head">
+          <input type="checkbox" class="ch-check" id="chEn_${idx}" ${ch.enabled ? 'checked' : ''} title="在融合图中显示/隐藏" />
+          <input type="color" class="ch-color-input" id="chCol_${idx}" value="${ch.color}" title="自定义伪彩颜色" />
+          <span class="ch-name" title="${escapeHtml(ch.name)}">${escapeHtml(ch.name)}</span>
+          <span class="ch-wave">${waveText}</span>
+        </div>
+        <div class="ch-body">
+          <div class="lut-presets" id="lutRow_${idx}">
+            <span style="font-size:11px; color:var(--text-2); margin-right:4px;">伪彩:</span>
+          </div>
+
+          <div class="hist-wrap" id="histWrap_${idx}" title="左键拖动调整黑场(Min) / 右侧拖动调整白场(Max)">
+            <canvas id="histCanvas_${idx}"></canvas>
+          </div>
+
+          <div class="slider-row">
+            <span class="slider-label">曝光 EV</span>
+            <input type="range" id="chExp_${idx}" min="-3" max="4" step="0.05" value="${ch.exposure}" />
+            <input type="number" class="slider-num" id="chExpNum_${idx}" min="-3" max="4" step="0.05" value="${ch.exposure}" />
+          </div>
+
+          <div class="slider-row">
+            <span class="slider-label">对比度</span>
+            <input type="range" id="chCon_${idx}" min="0.2" max="3.0" step="0.05" value="${ch.contrast}" />
+            <input type="number" class="slider-num" id="chConNum_${idx}" min="0.2" max="3.0" step="0.05" value="${ch.contrast}" />
+          </div>
+
+          <div class="slider-row">
+            <span class="slider-label">黑场 Min</span>
+            <input type="range" id="chMin_${idx}" min="0" max="${ch.maxPossible}" step="${stepVal}" value="${ch.min}" />
+            <input type="number" class="slider-num" id="chMinNum_${idx}" min="0" max="${ch.maxPossible}" step="${stepVal}" value="${ch.min}" />
+          </div>
+
+          <div class="slider-row">
+            <span class="slider-label">白场 Max</span>
+            <input type="range" id="chMax_${idx}" min="0" max="${ch.maxPossible}" step="${stepVal}" value="${ch.max}" />
+            <input type="number" class="slider-num" id="chMaxNum_${idx}" min="0" max="${ch.maxPossible}" step="${stepVal}" value="${ch.max}" />
+          </div>
+
+          <div class="slider-row">
+            <span class="slider-label">伽马 γ</span>
+            <input type="range" id="chGam_${idx}" min="0.2" max="3.0" step="0.05" value="${ch.gamma}" />
+            <input type="number" class="slider-num" id="chGamNum_${idx}" min="0.2" max="3.0" step="0.05" value="${ch.gamma}" />
+          </div>
+
+          <div class="ch-actions">
+            <button class="btn btn-sm" id="chAuto_${idx}">✨ Best Fit</button>
+            <button class="btn btn-sm" id="chMinMax_${idx}">Min-Max</button>
+            <button class="btn btn-sm" id="chReset_${idx}">↺ 重置</button>
+          </div>
+        </div>
+      `;
+
+      list.appendChild(card);
+
+      // Populate LUT preset dots
+      const lutRow = $(`lutRow_${idx}`);
+      LUT_PRESETS.forEach(p => {
+        const dot = document.createElement('span');
+        dot.className = 'lut-dot';
+        dot.style.background = p.hex;
+        dot.title = p.name;
+        dot.onclick = () => {
+          ch.color = p.hex;
+          $(`chCol_${idx}`).value = p.hex;
+          const sw = $(`tileSwatch_${idx}`);
+          if (sw) sw.style.background = p.hex;
+          scheduleRender(idx);
+        };
+        lutRow.appendChild(dot);
+      });
+
+      // Bind events
+      $(`chEn_${idx}`).addEventListener('change', (e) => {
+        ch.enabled = e.target.checked;
+        card.classList.toggle('disabled', !ch.enabled);
+        scheduleRender(idx);
+      });
+
+      $(`chCol_${idx}`).addEventListener('input', (e) => {
+        ch.color = e.target.value;
+        const sw = $(`tileSwatch_${idx}`);
+        if (sw) sw.style.background = ch.color;
+        scheduleRender(idx);
+      });
+
+      const bindPair = (rngId, numId, key, clampFn) => {
+        const r = $(rngId), n = $(numId);
+        const onVal = (v) => {
+          let val = parseFloat(v);
+          if (Number.isNaN(val)) return;
+          if (clampFn) val = clampFn(val);
+          ch[key] = val;
+          r.value = val;
+          n.value = Number.isInteger(val) ? val : Number(val.toFixed(2));
+          scheduleRender(idx);
+        };
+        r.addEventListener('input', () => onVal(r.value));
+        n.addEventListener('change', () => onVal(n.value));
+      };
+
+      bindPair(`chExp_${idx}`, `chExpNum_${idx}`, 'exposure');
+      bindPair(`chCon_${idx}`, `chConNum_${idx}`, 'contrast');
+      bindPair(`chMin_${idx}`, `chMinNum_${idx}`, 'min', v => Math.max(0, Math.min(ch.max - 1, v)));
+      bindPair(`chMax_${idx}`, `chMaxNum_${idx}`, 'max', v => Math.max(ch.min + 1, Math.min(ch.maxPossible, v)));
+      bindPair(`chGam_${idx}`, `chGamNum_${idx}`, 'gamma', v => Math.max(0.1, Math.min(4, v)));
+
+      $(`chAuto_${idx}`).onclick = () => {
+        applyChannelAuto(ch, idx);
+      };
+      $(`chMinMax_${idx}`).onclick = () => {
+        ch.min = Math.floor(ch.dataMin);
+        ch.max = Math.max(ch.min + 1, Math.ceil(ch.dataMax));
+        ch.exposure = 0; ch.contrast = 1; ch.gamma = 1;
+        syncChannelInputs(idx);
+        scheduleRender(idx);
+      };
+      $(`chReset_${idx}`).onclick = () => {
+        ch.min = 0; ch.max = ch.maxPossible;
+        ch.exposure = 0; ch.contrast = 1; ch.gamma = 1;
+        syncChannelInputs(idx);
+        scheduleRender(idx);
+      };
+
+      // Interactive Histogram drag (adjust Min or Max handle directly!)
+      const histWrap = $(`histWrap_${idx}`);
+      let histDrag = null; // 'min' | 'max'
+      const updateFromHistX = (clientX) => {
+        const rect = histWrap.getBoundingClientRect();
+        const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const val = Math.round(frac * ch.maxPossible);
+        if (histDrag === 'min') {
+          ch.min = Math.min(val, ch.max - 1);
+        } else if (histDrag === 'max') {
+          ch.max = Math.max(val, ch.min + 1);
+        }
+        syncChannelInputs(idx);
+        scheduleRender(idx);
+      };
+      histWrap.addEventListener('mousedown', (e) => {
+        const rect = histWrap.getBoundingClientRect();
+        const frac = (e.clientX - rect.left) / rect.width;
+        const minF = ch.min / ch.maxPossible;
+        const maxF = ch.max / ch.maxPossible;
+        histDrag = Math.abs(frac - minF) < Math.abs(frac - maxF) ? 'min' : 'max';
+        updateFromHistX(e.clientX);
+      });
+      window.addEventListener('mousemove', (e) => { if (histDrag) updateFromHistX(e.clientX); }, { signal: state.sidebarAbort.signal });
+      window.addEventListener('mouseup', () => { histDrag = null; }, { signal: state.sidebarAbort.signal });
+
+      drawHistogram(ch, idx);
+    });
+  }
+
+  function syncChannelInputs(idx) {
+    const ch = state.channels[idx];
+    if (!ch) return;
+    const set = (id, v) => { const el = $(id); if (el) el.value = v; };
+    set(`chExp_${idx}`, ch.exposure); set(`chExpNum_${idx}`, ch.exposure);
+    set(`chCon_${idx}`, ch.contrast); set(`chConNum_${idx}`, ch.contrast);
+    set(`chMin_${idx}`, ch.min); set(`chMinNum_${idx}`, ch.min);
+    set(`chMax_${idx}`, ch.max); set(`chMaxNum_${idx}`, ch.max);
+    set(`chGam_${idx}`, ch.gamma); set(`chGamNum_${idx}`, ch.gamma);
+  }
+
+  function applyChannelAuto(ch, idx) {
+    ch.min = ch.pLow;
+    ch.max = ch.pHigh;
+    ch.exposure = 0;
+    ch.contrast = 1;
+    ch.gamma = 1;
+    syncChannelInputs(idx);
+    scheduleRender(idx);
+  }
+
+  function drawHistogram(ch, forcedIdx) {
+    const idx = forcedIdx !== undefined ? forcedIdx : ch.idx;
+    const canvas = $(`histCanvas_${idx}`);
+    if (!canvas || !ch.hist) return;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(100, Math.round(rect.width));
+    const h = Math.max(40, Math.round(rect.height));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w; canvas.height = h;
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+
+    // Log-scaled histogram bars
+    const hist = ch.hist;
+    let maxLog = 0;
+    for (let i = 0; i < hist.length; i++) {
+      const lv = Math.log1p(hist[i]);
+      if (lv > maxLog) maxLog = lv;
+    }
+    if (maxLog === 0) maxLog = 1;
+
+    const [r, g, b] = hexToRgb(ch.color);
+    ctx.fillStyle = `rgba(${r},${g},${b},0.48)`;
+    const bw = w / hist.length;
+    for (let i = 0; i < hist.length; i++) {
+      const bh = (Math.log1p(hist[i]) / maxLog) * (h - 4);
+      ctx.fillRect(i * bw, h - bh, Math.ceil(bw), bh);
+    }
+
+    // Draw Min/Max shaded outside & gamma transfer curve
+    const xMin = (ch.min / ch.maxPossible) * w;
+    const xMax = (ch.max / ch.maxPossible) * w;
+
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(0, 0, xMin, h);
+    ctx.fillRect(xMax, 0, w - xMax, h);
+
+    // Curve
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, h - 1);
+    ctx.lineTo(xMin, h - 1);
+    const invG = 1 / Math.max(0.05, ch.gamma);
+    const steps = 28;
+    for (let s = 1; s <= steps; s++) {
+      const f = s / steps;
+      const cx = xMin + f * (xMax - xMin);
+      const cy = h - 1 - Math.pow(f, invG) * (h - 3);
+      ctx.lineTo(cx, cy);
+    }
+    ctx.lineTo(w, 2);
+    ctx.stroke();
+
+    // Min/Max handles
+    ctx.strokeStyle = '#93c5fd';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(xMin, 0); ctx.lineTo(xMin, h);
+    ctx.moveTo(xMax, 0); ctx.lineTo(xMax, h);
+    ctx.stroke();
+  }
+
+  /* =========================================================================
+   * 11. Loading a CZI File & Switching Z / T / S Planes
+   * ========================================================================= */
+  async function loadCziBlob(blob, fileName) {
+    stopPlayback();
+    setLoading(true, `正在解析 ${fileName} ...`);
+    try {
+      const reader = new CziReader(blob, fileName);
+      await reader.open();
+      state.reader = reader;
+      state.curS = reader.dims.S[0] ?? 0;
+      state.curZ = reader.dims.Z[0] ?? 0;
+      state.curT = reader.dims.T[0] ?? 0;
+      state.mipMode = false;
+      state.zoom = 1; state.panX = 0; state.panY = 0;
+      state.globalExposure = 0;
+      $('rngGlobalExp').value = 0; $('numGlobalExp').value = 0;
+
+      // Setup Z / T / S dimension controls
+      setupDimensionBar();
+
+      // Load planes for current (S, Z, T)
+      await loadCurrentPlanes(true);
+
+      // Update UI chrome
+      $('emptyState').classList.add('hidden');
+      $('fileNameBadge').textContent = fileName;
+      $('fileNameBadge').title = `${fileName} (${(blob.size / 1048576).toFixed(2)} MB)`;
+      ['btnZoomOut', 'btnZoomFit', 'btnZoomIn', 'btnMeta', 'btnExportMerge', 'btnExportFolder', 'btnAutoAll', 'btnResetAll']
+        .forEach(id => $(id).disabled = false);
+
+      showToast(`已加载 ${fileName}（${state.width}×${state.height}, ${state.channels.length} 通道）`);
+    } catch (err) {
+      console.error(err);
+      alert(`打开 CZI 文件失败：\n${err.message || err}`);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function setupDimensionBar() {
+    const { S, Z, T } = state.reader.dims;
+    const anyMulti = S.length > 1 || Z.length > 1 || T.length > 1;
+    $('dimBar').classList.toggle('visible', anyMulti);
+
+    // Scene
+    $('ctrlScene').style.display = S.length > 1 ? 'flex' : 'none';
+    if (S.length > 1) {
+      const sel = $('selScene');
+      sel.innerHTML = S.map((s, i) => `<option value="${s}">Scene ${i + 1} (S=${s})</option>`).join('');
+      sel.value = state.curS;
+    }
+
+    // Z-Stack
+    $('ctrlZ').style.display = Z.length > 1 ? 'flex' : 'none';
+    if (Z.length > 1) {
+      const rng = $('rngZ');
+      rng.min = 0; rng.max = Z.length - 1; rng.value = 0;
+      $('valZ').textContent = `1 / ${Z.length}`;
+      $('btnMIP').classList.remove('active');
+    }
+
+    // Time
+    $('ctrlT').style.display = T.length > 1 ? 'flex' : 'none';
+    if (T.length > 1) {
+      const rng = $('rngT');
+      rng.min = 0; rng.max = T.length - 1; rng.value = 0;
+      $('valT').textContent = `1 / ${T.length}`;
+    }
+  }
+
+  async function loadCurrentPlanes(isInitialLoad = false) {
+    const reader = state.reader;
+    const cList = reader.dims.C;
+    const zList = reader.dims.Z;
+
+    setLoading(true, state.mipMode ? '正在计算 Z-Stack 最大密度投影 (MIP)...' : '正在读取荧光通道数据...');
+    try {
+      const newChannels = [];
+      for (let i = 0; i < cList.length; i++) {
+        const cVal = cList[i];
+        let plane;
+        if (state.mipMode && zList.length > 1) {
+          // Maximum Intensity Projection across all Z slices
+          plane = await reader.readPlane(state.curS, zList[0], state.curT, cVal);
+          if (plane) {
+            const mipData = new plane.data.constructor(plane.data);
+            for (let zi = 1; zi < zList.length; zi++) {
+              const zp = await reader.readPlane(state.curS, zList[zi], state.curT, cVal);
+              if (!zp || zp.data.length !== mipData.length) continue;
+              const zd = zp.data;
+              for (let k = 0; k < mipData.length; k++) {
+                if (zd[k] > mipData[k]) mipData[k] = zd[k];
+              }
+            }
+            plane.data = mipData;
+          }
+        } else {
+          plane = await reader.readPlane(state.curS, state.curZ, state.curT, cVal);
+        }
+        if (!plane) continue;
+
+        const prevCh = !isInitialLoad ? state.channels[i] : null;
+        const metaCh = reader.meta.channels[i] || {};
+        const colorHex = prevCh
+          ? prevCh.color
+          : (metaCh.color ? rgbToHex(...hexToRgb(metaCh.color)) : DEFAULT_CHANNEL_COLORS[i % DEFAULT_CHANNEL_COLORS.length]);
+
+        const ch = {
+          idx: i,
+          cVal,
+          name: metaCh.name || `Channel ${i + 1}`,
+          ex: metaCh.ex || null,
+          em: metaCh.em || null,
+          color: colorHex,
+          enabled: prevCh ? prevCh.enabled : (metaCh.presetSelected !== false),
+          data: plane.data,
+          width: plane.width,
+          height: plane.height,
+          pInfo: plane.pInfo,
+          maxPossible: plane.pInfo.maxVal,
+          min: 0,
+          max: plane.pInfo.maxVal,
+          exposure: prevCh ? prevCh.exposure : 0,
+          contrast: prevCh ? prevCh.contrast : 1,
+          gamma: prevCh ? prevCh.gamma : 1,
+          presetLow: metaCh.presetLow ?? null,
+          presetHigh: metaCh.presetHigh ?? null,
+          presetGamma: metaCh.presetGamma ?? null,
+          lut: null,
+          offscreenCanvas: prevCh ? prevCh.offscreenCanvas : document.createElement('canvas'),
+          offscreenCtx: null,
+          imgData: prevCh ? prevCh.imgData : null
+        };
+        ch.offscreenCtx = ch.offscreenCanvas.getContext('2d');
+        computeChannelStats(ch);
+
+        if (prevCh) {
+          ch.min = prevCh.min;
+          ch.max = prevCh.max;
+        } else if (ch.presetLow !== null && ch.presetHigh !== null) {
+          // DisplaySetting Low/High are typically normalized to container maxVal (65535 for Gray16)
+          let refMax = ch.pInfo.maxVal;
+          let zMin = Math.round(ch.presetLow * refMax);
+          let zMax = Math.round(ch.presetHigh * refMax);
+          if (zMax > ch.maxPossible) {
+            zMin = Math.round(ch.presetLow * ch.maxPossible);
+            zMax = Math.round(ch.presetHigh * ch.maxPossible);
+          }
+          ch.min = Math.max(0, Math.min(ch.maxPossible - 1, zMin));
+          ch.max = Math.max(ch.min + 1, Math.min(ch.maxPossible, zMax));
+          if (ch.presetGamma) ch.gamma = Number(ch.presetGamma.toFixed(2));
+        } else {
+          // Default to Best Fit so 12/16-bit dark fluorescence images are immediately visible!
+          ch.min = ch.pLow;
+          ch.max = ch.pHigh;
+        }
+
+        newChannels.push(ch);
+        state.width = plane.width;
+        state.height = plane.height;
+        state.pixelScale = plane.scale || 1;
+      }
+
+      state.channels = newChannels;
+
+      // Update status bar info
+      $('stDim').textContent = `${state.width} × ${state.height} px` + (state.pixelScale > 1 ? ` (1/${state.pixelScale} 金字塔)` : '');
+      const bitsStr = state.channels[0]?.pInfo?.name || '-';
+      const sig = reader.meta.significantBits ? ` (${reader.meta.significantBits}-bit)` : '';
+      $('stBit').textContent = bitsStr + sig;
+      if (reader.meta.pixelSizeX) {
+        const um = (reader.meta.pixelSizeX * 1e6 * state.pixelScale).toFixed(3);
+        $('stPixel').textContent = `${um} µm/px`;
+      } else {
+        $('stPixel').textContent = '未记录';
+      }
+
+      if (isInitialLoad) {
+        buildSidebarControls();
+        buildViewportTiles();
+      }
+      scheduleRender(-1);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  /* =========================================================================
+   * 12. High-Resolution Image Export (TIFF / PNG / JPEG + Folder / ZIP Export)
+   * ========================================================================= */
+  const EXPORT_EXT = { tiff: 'tif', png: 'png', jpeg: 'jpg' };
+
+  function getExportFmt() {
+    return $('selExportFmt').value || 'png';
+  }
+
+  function sanitizeFileName(name) {
+    return String(name || 'channel').replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, '_').trim() || 'channel';
+  }
+
+  /**
+   * Pure-JS Baseline TIFF 6.0 Encoder (24-bit RGB Uncompressed, 300 DPI).
+   * Compatible with Windows Photos, Photoshop, PowerPoint, ImageJ/Fiji.
+   */
+  function canvasToTiffBytes(canvas) {
+    const W = canvas.width;
+    const H = canvas.height;
+    const rgba = canvas.getContext('2d').getImageData(0, 0, W, H).data;
+    const pixelBytes = W * H * 3;
+    const dataOffset = 184;
+    const totalSize = dataOffset + pixelBytes;
+    const buf = new ArrayBuffer(totalSize);
+    const dv = new DataView(buf);
+    const u8 = new Uint8Array(buf);
+
+    // TIFF Header (Little-Endian "II", magic 42, first IFD at offset 8)
+    dv.setUint8(0, 0x49); dv.setUint8(1, 0x49);
+    dv.setUint16(2, 42, true);
+    dv.setUint32(4, 8, true);
+
+    // IFD at offset 8: 12 entries (ascending tag order)
+    let p = 8;
+    dv.setUint16(p, 12, true); p += 2;
+    const writeTag = (tag, type, count, val) => {
+      dv.setUint16(p, tag, true);
+      dv.setUint16(p + 2, type, true);
+      dv.setUint32(p + 4, count, true);
+      if (type === 3 && count === 1) {
+        dv.setUint16(p + 8, val, true);
+        dv.setUint16(p + 10, 0, true);
+      } else {
+        dv.setUint32(p + 8, val, true);
+      }
+      p += 12;
+    };
+
+    writeTag(256, 4, 1, W);             // ImageWidth
+    writeTag(257, 4, 1, H);             // ImageLength
+    writeTag(258, 3, 3, 160);           // BitsPerSample -> [8,8,8] at 160
+    writeTag(259, 3, 1, 1);             // Compression = 1 (None)
+    writeTag(262, 3, 1, 2);             // PhotometricInterpretation = 2 (RGB)
+    writeTag(273, 4, 1, dataOffset);    // StripOffsets
+    writeTag(277, 3, 1, 3);             // SamplesPerPixel = 3
+    writeTag(278, 4, 1, H);             // RowsPerStrip = H
+    writeTag(279, 4, 1, pixelBytes);    // StripByteCounts
+    writeTag(282, 5, 1, 168);           // XResolution -> 300/1 at 168
+    writeTag(283, 5, 1, 176);           // YResolution -> 300/1 at 176
+    writeTag(296, 3, 1, 2);             // ResolutionUnit = 2 (Inch)
+    dv.setUint32(p, 0, true);           // Next IFD = 0
+
+    // Extra tag values
+    dv.setUint16(160, 8, true);
+    dv.setUint16(162, 8, true);
+    dv.setUint16(164, 8, true);
+    dv.setUint32(168, 300, true); dv.setUint32(172, 1, true);
+    dv.setUint32(176, 300, true); dv.setUint32(180, 1, true);
+
+    // Strip alpha -> RGBRGB...
+    for (let i = 0, j = dataOffset; i < rgba.length; i += 4, j += 3) {
+      u8[j] = rgba[i];
+      u8[j + 1] = rgba[i + 1];
+      u8[j + 2] = rgba[i + 2];
+    }
+    return u8;
+  }
+
+  async function canvasToFormatBytes(canvas, fmt) {
+    if (fmt === 'tiff') {
+      return { bytes: canvasToTiffBytes(canvas), mime: 'image/tiff' };
+    }
+    const mime = fmt === 'jpeg' ? 'image/jpeg' : 'image/png';
+    const quality = fmt === 'jpeg' ? 0.95 : undefined;
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, mime, quality));
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), mime };
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  /* Pure-JS ZIP Builder (Store / Method 0 + UTF-8 filenames + CRC32) */
+  const CRC32_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(bytes) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) {
+      c = CRC32_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    }
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function buildZipBlob(files) {
+    // files: Array<{ path: string, bytes: Uint8Array }>
+    const enc = new TextEncoder();
+    const now = new Date();
+    const dosTime = ((now.getHours() & 0x1F) << 11) | ((now.getMinutes() & 0x3F) << 5) | ((now.getSeconds() >> 1) & 0x1F);
+    const dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 0x7F) << 9) | (((now.getMonth() + 1) & 0x0F) << 5) | (now.getDate() & 0x1F);
+
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    for (const f of files) {
+      const nameBytes = enc.encode(f.path);
+      const data = f.bytes;
+      const crc = crc32(data);
+
+      // Local File Header (30 + nameBytes.length)
+      const lfh = new Uint8Array(30 + nameBytes.length);
+      const ldv = new DataView(lfh.buffer);
+      ldv.setUint32(0, 0x04034B50, true);
+      ldv.setUint16(4, 20, true);          // version needed
+      ldv.setUint16(6, 0x0800, true);      // UTF-8 flag
+      ldv.setUint16(8, 0, true);           // method: Store
+      ldv.setUint16(10, dosTime, true);
+      ldv.setUint16(12, dosDate, true);
+      ldv.setUint32(14, crc, true);
+      ldv.setUint32(18, data.length, true);
+      ldv.setUint32(22, data.length, true);
+      ldv.setUint16(26, nameBytes.length, true);
+      ldv.setUint16(28, 0, true);
+      lfh.set(nameBytes, 30);
+      localParts.push(lfh, data);
+
+      // Central Directory Header (46 + nameBytes.length)
+      const cdh = new Uint8Array(46 + nameBytes.length);
+      const cdv = new DataView(cdh.buffer);
+      cdv.setUint32(0, 0x02014B50, true);
+      cdv.setUint16(4, 20, true);
+      cdv.setUint16(6, 20, true);
+      cdv.setUint16(8, 0x0800, true);
+      cdv.setUint16(10, 0, true);
+      cdv.setUint16(12, dosTime, true);
+      cdv.setUint16(14, dosDate, true);
+      cdv.setUint32(16, crc, true);
+      cdv.setUint32(20, data.length, true);
+      cdv.setUint32(24, data.length, true);
+      cdv.setUint16(28, nameBytes.length, true);
+      cdv.setUint16(30, 0, true);
+      cdv.setUint16(32, 0, true);
+      cdv.setUint16(34, 0, true);
+      cdv.setUint16(36, 0, true);
+      cdv.setUint32(38, 0, true);
+      cdv.setUint32(42, offset, true);
+      cdh.set(nameBytes, 46);
+      centralParts.push(cdh);
+
+      offset += lfh.length + data.length;
+    }
+
+    const centralSize = centralParts.reduce((s, b) => s + b.length, 0);
+    const eocd = new Uint8Array(22);
+    const edv = new DataView(eocd.buffer);
+    edv.setUint32(0, 0x06054B50, true);
+    edv.setUint16(4, 0, true);
+    edv.setUint16(6, 0, true);
+    edv.setUint16(8, files.length, true);
+    edv.setUint16(10, files.length, true);
+    edv.setUint32(12, centralSize, true);
+    edv.setUint32(16, offset, true);
+    edv.setUint16(20, 0, true);
+
+    return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
+  }
+
+  function renderExportCanvas(srcCanvas, withScaleBar) {
+    const out = document.createElement('canvas');
+    out.width = srcCanvas.width;
+    out.height = srcCanvas.height;
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, out.width, out.height);
+    ctx.drawImage(srcCanvas, 0, 0);
+    if (withScaleBar) drawScaleBar(ctx, out.width, out.height, true);
+    return out;
+  }
+
+  function buildPublicationPanelCanvas(withScaleBar) {
+    const items = [
+      ...state.channels.map(ch => ({ title: ch.name, color: ch.color, canvas: ch.offscreenCanvas })),
+      { title: 'Merge', color: '#ffffff', canvas: state.mergeCanvas, isMerge: true }
+    ];
+    const W = state.width, H = state.height;
+    const pad = Math.max(12, Math.round(W * 0.025));
+    const titleH = Math.max(28, Math.round(W * 0.06));
+    const cols = items.length <= 4 ? items.length : Math.ceil(items.length / 2);
+    const rows = Math.ceil(items.length / cols);
+
+    const out = document.createElement('canvas');
+    out.width = cols * W + (cols + 1) * pad;
+    out.height = rows * (H + titleH) + (rows + 1) * pad;
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = '#0b0e13';
+    ctx.fillRect(0, 0, out.width, out.height);
+
+    const fontSize = Math.max(16, Math.round(W * 0.036));
+    ctx.font = `700 ${fontSize}px ${getComputedStyle(document.body).fontFamily}`;
+    ctx.textBaseline = 'middle';
+
+    items.forEach((it, i) => {
+      const r = Math.floor(i / cols);
+      const c = i % cols;
+      const x = pad + c * (W + pad);
+      const y = pad + r * (H + titleH + pad);
+
+      ctx.fillStyle = it.isMerge ? '#ffffff' : it.color;
+      ctx.textAlign = 'center';
+      ctx.fillText(it.title, x + W / 2, y + titleH / 2);
+
+      ctx.drawImage(it.canvas, x, y + titleH, W, H);
+      if (it.isMerge && withScaleBar) {
+        ctx.save();
+        ctx.translate(x, y + titleH);
+        drawScaleBar(ctx, W, H, true);
+        ctx.restore();
+      }
+    });
+    return out;
+  }
+
+  async function exportMerge() {
+    if (!state.width) return;
+    const fmt = getExportFmt();
+    const ext = EXPORT_EXT[fmt];
+    const out = renderExportCanvas(state.mergeCanvas, true);
+    const { bytes, mime } = await canvasToFormatBytes(out, fmt);
+    const base = sanitizeFileName((state.reader?.fileName || 'image').replace(/\.czi$/i, ''));
+    triggerBlobDownload(new Blob([bytes], { type: mime }), `${base}_Merge.${ext}`);
+    showToast(`已导出融合图 (${fmt.toUpperCase()})`);
+  }
+
+  async function exportSingleChannel(idx) {
+    const ch = state.channels[idx];
+    if (!ch) return;
+    const fmt = getExportFmt();
+    const ext = EXPORT_EXT[fmt];
+    const out = renderExportCanvas(ch.offscreenCanvas, true);
+    const { bytes, mime } = await canvasToFormatBytes(out, fmt);
+    const base = sanitizeFileName((state.reader?.fileName || 'image').replace(/\.czi$/i, ''));
+    const safeName = sanitizeFileName(ch.name);
+    triggerBlobDownload(new Blob([bytes], { type: mime }), `${base}_${safeName}.${ext}`);
+    showToast(`已导出通道 ${ch.name} (${fmt.toUpperCase()})`);
+  }
+
+  function getFolderExportPlan() {
+    const fmt = $('selModalFmt').value || getExportFmt();
+    const ext = EXPORT_EXT[fmt];
+    const folder = sanitizeFileName($('inpExportFolder').value || 'CZI_Export');
+    const withScale = $('chkExpScale').checked;
+    const withPanel = $('chkExpPanel').checked;
+
+    const items = state.channels.map((ch, i) => ({
+      fileName: `${String(i + 1).padStart(2, '0')}_${sanitizeFileName(ch.name)}.${ext}`,
+      makeCanvas: () => renderExportCanvas(ch.offscreenCanvas, withScale)
+    }));
+    items.push({
+      fileName: `Merge.${ext}`,
+      makeCanvas: () => renderExportCanvas(state.mergeCanvas, withScale)
+    });
+    if (withPanel) {
+      items.push({
+        fileName: `Panel_MergeAll.${ext}`,
+        makeCanvas: () => buildPublicationPanelCanvas(withScale)
+      });
+    }
+    return { folder, fmt, ext, items };
+  }
+
+  function updateExportPreview() {
+    const { folder, items } = getFolderExportPlan();
+    const lines = [`📁 ${folder}/`];
+    items.forEach(it => lines.push(`   ├── 📄 ${it.fileName}`));
+    $('exportFilePreview').textContent = lines.join('\n');
+  }
+
+  function openExportFolderModal() {
+    if (!state.channels.length) return;
+    const base = sanitizeFileName((state.reader?.fileName || 'image').replace(/\.czi$/i, ''));
+    $('inpExportFolder').value = `${base}_Export`;
+    $('selModalFmt').value = getExportFmt();
+    $('chkExpScale').checked = state.showScaleBar;
+    updateExportPreview();
+    $('exportModal').classList.add('visible');
+  }
+
+  async function exportToZipFolder() {
+    const { folder, fmt, items } = getFolderExportPlan();
+    $('exportModal').classList.remove('visible');
+    setLoading(true, `正在生成 ${items.length} 张独立 ${fmt.toUpperCase()} 图片并打包文件夹...`);
+    try {
+      const files = [];
+      for (const it of items) {
+        const canvas = it.makeCanvas();
+        const { bytes } = await canvasToFormatBytes(canvas, fmt);
+        files.push({ path: `${folder}/${it.fileName}`, bytes });
+      }
+      const zipBlob = buildZipBlob(files);
+      triggerBlobDownload(zipBlob, `${folder}.zip`);
+      showToast(`已导出文件夹包 ${folder}.zip（含 ${items.length} 张独立 ${fmt.toUpperCase()} 图片）`, 3400);
+    } catch (err) {
+      console.error(err);
+      alert(`导出失败：${err.message || err}`);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function exportToLocalDirectory() {
+    if (typeof window.showDirectoryPicker !== 'function') {
+      showToast('当前浏览器不支持直接写入文件夹，已自动打包为 ZIP 文件夹下载', 3400);
+      await exportToZipFolder();
+      return;
+    }
+    const { folder, fmt, items } = getFolderExportPlan();
+    let parentDir;
+    try {
+      parentDir = await window.showDirectoryPicker({ mode: 'readwrite' });
+    } catch (err) {
+      if (err && err.name === 'AbortError') return; // user cancelled
+      // SecurityError on restricted file:// origin -> seamless ZIP fallback
+      showToast('本地网页协议受限，已自动转为 ZIP 文件夹包下载', 3400);
+      await exportToZipFolder();
+      return;
+    }
+
+    $('exportModal').classList.remove('visible');
+    setLoading(true, `正在向文件夹 ${folder}/ 写入 ${items.length} 张独立 ${fmt.toUpperCase()} 图片...`);
+    try {
+      const subDir = await parentDir.getDirectoryHandle(folder, { create: true });
+      for (const it of items) {
+        const canvas = it.makeCanvas();
+        const { bytes } = await canvasToFormatBytes(canvas, fmt);
+        const fileHandle = await subDir.getFileHandle(it.fileName, { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(bytes);
+        await writable.close();
+      }
+      showToast(`已成功导出文件夹 "${folder}"（共 ${items.length} 张独立 ${fmt.toUpperCase()} 图片）`, 3600);
+    } catch (err) {
+      console.error(err);
+      alert(`写入文件夹失败：${err.message || err}`);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  /* =========================================================================
+   * 13. Metadata Modal & Playback
+   * ========================================================================= */
+  function showMetadataModal() {
+    if (!state.reader) return;
+    const m = state.reader.meta;
+    const d = state.reader.dims;
+    const rows = [
+      ['文件名', state.reader.fileName],
+      ['文件大小', `${(state.reader.fileSize / 1048576).toFixed(2)} MB`],
+      ['图像尺寸 (X × Y)', `${state.width} × ${state.height} px`],
+      ['维度结构', `C=${d.C.length}, Z=${d.Z.length}, T=${d.T.length}, S=${d.S.length}`],
+      ['像素类型 / 有效位深', `${state.channels[0]?.pInfo?.name || '-'} ${m.significantBits ? `(${m.significantBits}-bit)` : ''}`],
+      ['物理像素尺寸 X / Y', m.pixelSizeX ? `${(m.pixelSizeX * 1e6).toFixed(4)} × ${(m.pixelSizeY * 1e6).toFixed(4)} µm/px` : '未记录'],
+      ['Z 步距', m.pixelSizeZ ? `${(m.pixelSizeZ * 1e6).toFixed(4)} µm` : '未记录'],
+      ['显微镜系统', m.microscope || '未记录'],
+      ['物镜', m.objective || '未记录'],
+      ['采集时间', m.acquisitionDate || '未记录'],
+      ['SubBlock 总数', `${state.reader.entries.length}`]
+    ];
+
+    let html = `<table class="meta-table">`;
+    for (const [k, v] of rows) {
+      html += `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`;
+    }
+    html += `</table>`;
+
+    if (m.channels.length) {
+      html += `<div style="margin:14px 0 6px; font-weight:700; color:var(--text-0);">通道参数</div><table class="meta-table">`;
+      m.channels.forEach((c, i) => {
+        const detail = [
+          c.fluor ? `染料: ${c.fluor}` : '',
+          c.ex ? `Ex ${c.ex}nm` : '',
+          c.em ? `Em ${c.em}nm` : '',
+          c.exposureMs ? `曝光 ${c.exposureMs.toFixed(1)} ms` : ''
+        ].filter(Boolean).join(' · ');
+        html += `<tr><td>通道 ${i + 1}: ${escapeHtml(c.name)}</td><td>${escapeHtml(detail || '-')}</td></tr>`;
+      });
+      html += `</table>`;
+    }
+    $('metaBody').innerHTML = html;
+    $('metaModal').classList.add('visible');
+  }
+
+  function stopPlayback() {
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+      $('btnPlayT').textContent = '▶ 播放';
+    }
+  }
+
+  /* =========================================================================
+   * 14. Wire Up All UI Events
+   * ========================================================================= */
+  const openPicker = () => $('fileInput').click();
+  $('btnOpen').onclick = openPicker;
+  $('btnOpenWelcome').onclick = openPicker;
+
+  $('fileInput').addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    if (f) loadCziBlob(f, f.name);
+    e.target.value = '';
+  });
+
+  const loadDemo = () => {
+    const blob = buildDemoCziBlob();
+    loadCziBlob(blob, 'Demo_4Ch_Fluorescence_16bit.czi');
+  };
+  $('btnDemo').onclick = loadDemo;
+  $('btnDemoWelcome').onclick = loadDemo;
+
+  // Global drag & drop
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    dragDepth++;
+    $('dragCurtain').classList.add('visible');
+    $('dropBox').classList.add('dragover');
+  });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) {
+      $('dragCurtain').classList.remove('visible');
+      $('dropBox').classList.remove('dragover');
+    }
+  });
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    $('dragCurtain').classList.remove('visible');
+    $('dropBox').classList.remove('dragover');
+    const f = e.dataTransfer.files[0];
+    if (f) loadCziBlob(f, f.name);
+  });
+
+  // Layout switcher
+  document.querySelectorAll('[data-layout]').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('[data-layout]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.layout = btn.dataset.layout;
+      buildViewportTiles();
+    };
+  });
+
+  // Single-channel grayscale toggle
+  $('btnGraySingle').onclick = () => {
+    state.graySingle = !state.graySingle;
+    $('btnGraySingle').classList.toggle('active', state.graySingle);
+    scheduleRender(-1);
+  };
+
+  // Scale bar toggle
+  $('btnScaleBar').onclick = () => {
+    state.showScaleBar = !state.showScaleBar;
+    $('btnScaleBar').classList.toggle('active', state.showScaleBar);
+    scheduleRender(-2);
+  };
+
+  // Zoom controls
+  $('btnZoomIn').onclick = () => { state.zoom = Math.min(24, state.zoom * 1.25); scheduleRender(-2); };
+  $('btnZoomOut').onclick = () => { state.zoom = Math.max(0.25, state.zoom / 1.25); scheduleRender(-2); };
+  $('btnZoomFit').onclick = () => { state.zoom = 1; state.panX = 0; state.panY = 0; scheduleRender(-2); };
+
+  // Global blend & exposure
+  $('selBlendMode').onchange = (e) => { state.blendMode = e.target.value; scheduleRender(-1); };
+  const onGlobalExp = (v) => {
+    const val = parseFloat(v);
+    if (Number.isNaN(val)) return;
+    state.globalExposure = val;
+    $('rngGlobalExp').value = val;
+    $('numGlobalExp').value = val;
+    scheduleRender(-1);
+  };
+  $('rngGlobalExp').oninput = (e) => onGlobalExp(e.target.value);
+  $('numGlobalExp').onchange = (e) => onGlobalExp(e.target.value);
+
+  // Auto All / Reset All / File Preset
+  $('btnAutoAll').onclick = () => {
+    state.globalExposure = 0;
+    $('rngGlobalExp').value = 0; $('numGlobalExp').value = 0;
+    state.channels.forEach((ch, idx) => applyChannelAuto(ch, idx));
+    showToast('已对所有通道应用 Best Fit 自动优化');
+  };
+  $('btnResetAll').onclick = () => {
+    state.globalExposure = 0;
+    $('rngGlobalExp').value = 0; $('numGlobalExp').value = 0;
+    state.channels.forEach((ch, idx) => {
+      ch.min = 0; ch.max = ch.maxPossible;
+      ch.exposure = 0; ch.contrast = 1; ch.gamma = 1;
+      syncChannelInputs(idx);
+    });
+    scheduleRender(-1);
+  };
+  $('btnFilePreset').onclick = () => {
+    state.channels.forEach((ch, idx) => {
+      if (ch.presetLow !== null && ch.presetHigh !== null) {
+        let refMax = ch.pInfo.maxVal;
+        let zMin = Math.round(ch.presetLow * refMax);
+        let zMax = Math.round(ch.presetHigh * refMax);
+        if (zMax > ch.maxPossible) {
+          zMin = Math.round(ch.presetLow * ch.maxPossible);
+          zMax = Math.round(ch.presetHigh * ch.maxPossible);
+        }
+        ch.min = Math.max(0, Math.min(ch.maxPossible - 1, zMin));
+        ch.max = Math.max(ch.min + 1, Math.min(ch.maxPossible, zMax));
+        ch.gamma = ch.presetGamma ? Number(ch.presetGamma.toFixed(2)) : 1;
+        ch.exposure = 0; ch.contrast = 1;
+        syncChannelInputs(idx);
+      }
+    });
+    scheduleRender(-1);
+    showToast('已还原 CZI 文件内保存的默认显示预设');
+  };
+
+  // Z / T / Scene navigation
+  $('selScene').onchange = (e) => {
+    state.curS = parseInt(e.target.value, 10);
+    loadCurrentPlanes(false);
+  };
+  $('rngZ').oninput = (e) => {
+    const idx = parseInt(e.target.value, 10);
+    state.curZ = state.reader.dims.Z[idx];
+    state.mipMode = false;
+    $('btnMIP').classList.remove('active');
+    $('valZ').textContent = `${idx + 1} / ${state.reader.dims.Z.length}`;
+    loadCurrentPlanes(false);
+  };
+  $('btnMIP').onclick = () => {
+    state.mipMode = !state.mipMode;
+    $('btnMIP').classList.toggle('active', state.mipMode);
+    loadCurrentPlanes(false);
+  };
+  $('rngT').oninput = (e) => {
+    const idx = parseInt(e.target.value, 10);
+    state.curT = state.reader.dims.T[idx];
+    $('valT').textContent = `${idx + 1} / ${state.reader.dims.T.length}`;
+    loadCurrentPlanes(false);
+  };
+  $('btnPlayT').onclick = () => {
+    if (state.playTimer) {
+      stopPlayback();
+      return;
+    }
+    $('btnPlayT').textContent = '⏸ 暂停';
+    let tIdx = state.reader.dims.T.indexOf(state.curT);
+    state.playTimer = setInterval(async () => {
+      tIdx = (tIdx + 1) % state.reader.dims.T.length;
+      state.curT = state.reader.dims.T[tIdx];
+      $('rngT').value = tIdx;
+      $('valT').textContent = `${tIdx + 1} / ${state.reader.dims.T.length}`;
+      await loadCurrentPlanes(false);
+    }, 350);
+  };
+
+  // Export & Metadata
+  $('btnExportMerge').onclick = exportMerge;
+  $('btnExportFolder').onclick = openExportFolderModal;
+  $('btnCloseExport').onclick = () => $('exportModal').classList.remove('visible');
+  $('exportModal').addEventListener('click', (e) => {
+    if (e.target === $('exportModal')) $('exportModal').classList.remove('visible');
+  });
+  $('selModalFmt').onchange = () => {
+    $('selExportFmt').value = $('selModalFmt').value;
+    updateExportPreview();
+  };
+  $('inpExportFolder').oninput = updateExportPreview;
+  $('chkExpScale').onchange = updateExportPreview;
+  $('chkExpPanel').onchange = updateExportPreview;
+  $('btnDoExportDir').onclick = exportToLocalDirectory;
+  $('btnDoExportZip').onclick = exportToZipFolder;
+
+  $('btnMeta').onclick = showMetadataModal;
+  $('btnCloseMeta').onclick = () => $('metaModal').classList.remove('visible');
+  $('metaModal').addEventListener('click', (e) => {
+    if (e.target === $('metaModal')) $('metaModal').classList.remove('visible');
+  });
+
+  // Resize handler
+  window.addEventListener('resize', () => {
+    if (!state.channels.length) return;
+    paintAllTiles();
+    state.channels.forEach((ch, i) => drawHistogram(ch, i));
+  });
+})();
+</script>
+</body>
+</html>
